@@ -80,8 +80,8 @@ export interface BaseOptions {
   /**
    * Hosts of the authorities the app trusts. Needed for `B2C` and `CIAM` authorities.
    *
-   * Only available on Web and iOS. On iOS the plugin trusts the configured `B2C` or `CIAM` authority
-   * automatically.
+   * Only available on Web, Electron and iOS. On iOS the plugin trusts the configured `B2C` or `CIAM`
+   * authority automatically.
    *
    * @since 9.0.0
    * @example ['contoso.b2clogin.com']
@@ -114,8 +114,8 @@ export interface BaseOptions {
    *   app's package name and the hash of the key that signed the installed app, and rejects with
    *   `INVALID_OPTIONS` (naming the expected URI) when it does not. Defaults to that URI.
    * - iOS: defaults to `msauth.<bundle id>://auth`. MSAL checks the value.
-   * - Web: a page of the app's origin, registered in the Single-page application platform. Defaults to the
-   *   current page URL without query and hash.
+   * - Web and Electron: a page of the app's origin, registered in the Single-page application platform.
+   *   Defaults to the current page URL without query and hash.
    *
    * @since 9.0.0
    */

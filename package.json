@@ -1,7 +1,7 @@
 {
   "name": "@wawjs/capacitor-msauth",
   "version": "9.0.0",
-  "description": "Capacitor plugin for Microsoft sign-in with MSAL (Microsoft Entra ID, Azure AD B2C and Entra External ID) on Android, iOS and the web.",
+  "description": "Capacitor plugin for Microsoft sign-in with MSAL (Microsoft Entra ID, Azure AD B2C and Entra External ID) on Android, iOS, the web and Electron.",
   "main": "dist/plugin.cjs.js",
   "module": "dist/esm/index.js",
   "types": "dist/esm/index.d.ts",
@@ -45,7 +45,8 @@
     "b2c",
     "authentication",
     "sign-in",
-    "capacitor-plugin"
+    "capacitor-plugin",
+    "electron"
   ],
   "scripts": {
     "verify": "npm run verify:ios && npm run verify:ios:spm && npm run verify:android && npm run verify:web",

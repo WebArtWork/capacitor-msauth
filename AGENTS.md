@@ -1,14 +1,13 @@
 # @wawjs/capacitor-msauth: agent guide
 
-Capacitor plugin for Microsoft sign-in through MSAL on Android, iOS and the web. Fork of
+Capacitor plugin for Microsoft sign-in through MSAL on Android, iOS, the web and Electron. Fork of
 `recognizegroup/capacitor-plugin-msauth`, published as `@wawjs/capacitor-msauth`. Workspace rules:
 `../../AGENTS.md` (App ITKP) and `../../../AGENTS.md`. Our other Capacitor plugins live in the
 `capacitor-plugins` monorepo; this one stays a separate repository because it is a fork.
 
-Purpose: native MSAL for apps that keep calling Microsoft APIs (Graph or Entra-protected APIs) or serve
-company tenants (Conditional Access, Intune, broker single sign-on), and for B2C or External ID. Apps that
-only need a "Sign in with Microsoft" button on Firebase use Firebase's Microsoft provider instead. The
-README section "When to use it" is the public version of this; keep both in step.
+Purpose: Microsoft sign-in through native MSAL, for apps that keep calling Microsoft Graph or Entra-protected
+APIs, serve company tenants (Conditional Access, Intune, broker single sign-on), or use B2C or External ID.
+The README section "What it is for" is the public version of this; keep both in step.
 
 ## Branches
 
@@ -20,7 +19,9 @@ README section "When to use it" is the public version of this; keep both in step
 
 - `src/definitions.ts`: the public API. Every member has JSDoc with `@since`; docgen writes the README API
   section from it during `npm run build`.
-- `src/web.ts`: web implementation on `@azure/msal-browser` 4.x.
+- `src/web.ts`: web implementation on `@azure/msal-browser` 4.x. It also serves Electron: Capawesome's
+  Electron platform (`@capawesome/capacitor-electron`) runs the web implementation, so a change here must
+  keep working in an Electron window.
 - `android/src/main/java/work/webart/capacitorjs/plugins/msauth/`: Android implementation (MSAL Android,
   single-account mode). Unit tests in `android/src/test`.
 - `ios/Plugin/MsAuthPlugin.swift`: iOS implementation (MSAL iOS 1.x). Unit tests in `ios/PluginTests`.

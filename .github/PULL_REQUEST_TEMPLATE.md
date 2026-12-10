@@ -11,6 +11,7 @@ GitHub Release, with a link back to this pull request.
 - [ ] Android
 - [ ] iOS
 - [ ] Web
+- [ ] Electron
 
 ## Migration
 

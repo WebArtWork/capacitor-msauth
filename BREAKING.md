@@ -46,7 +46,7 @@ npx cap sync
 - The Java package is now `work.webart.capacitorjs.plugins.msauth` (before: `nl.recognize.msauthplugin`). This
   only matters if you register the plugin by hand or reference its classes in ProGuard rules.
 
-### Web
+### Web and Electron
 
 - `@azure/msal-browser` is now 4.x (before: 2.x).
 - The redirect URI of the popup defaults to the current page URL without query and hash (before: the full
