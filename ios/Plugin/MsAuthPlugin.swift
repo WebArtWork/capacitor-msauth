@@ -181,7 +181,9 @@ public class MsAuthPlugin: CAPPlugin, CAPBridgedPlugin {
         }
 
         do {
-            return try createContext(clientId: clientId, authorityType: authorityType, authorityURL: url)
+            return try createContext(
+                clientId: clientId, authorityType: authorityType, authorityURL: url, redirectUri: call.getString("redirectUri")
+            )
         } catch {
             CAPLog.print("[MsAuthPlugin] Unable to create the MSAL context: \(error)")
             call.reject("Unable to create the MSAL context.", ErrorCode.invalidOptions.rawValue, error)
@@ -189,7 +191,9 @@ public class MsAuthPlugin: CAPPlugin, CAPBridgedPlugin {
         }
     }
 
-    private func createContext(clientId: String, authorityType: AuthorityType, authorityURL: URL) throws -> MSALPublicClientApplication {
+    private func createContext(
+        clientId: String, authorityType: AuthorityType, authorityURL: URL, redirectUri: String?
+    ) throws -> MSALPublicClientApplication {
         let authority: MSALAuthority
         switch authorityType {
         case .aad:
@@ -200,7 +204,8 @@ public class MsAuthPlugin: CAPPlugin, CAPBridgedPlugin {
             authority = try MSALCIAMAuthority(url: authorityURL)
         }
 
-        let msalConfiguration = MSALPublicClientApplicationConfig(clientId: clientId, redirectUri: nil, authority: authority)
+        // MSAL checks the redirect URI and defaults to msauth.<bundle id>://auth.
+        let msalConfiguration = MSALPublicClientApplicationConfig(clientId: clientId, redirectUri: redirectUri, authority: authority)
         msalConfiguration.knownAuthorities = [authority]
         return try MSALPublicClientApplication(configuration: msalConfiguration)
     }

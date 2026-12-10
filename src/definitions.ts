@@ -91,7 +91,8 @@ export interface BaseOptions {
    * The signature hash of the app's signing key, as registered in the Android platform of the app
    * registration. The redirect URI is `msauth://<package name>/<url encoded key hash>`.
    *
-   * Only available on Android, where it is required.
+   * Only available on Android. Optional: by default the plugin reads the hash of the key that signed the
+   * installed app (debug key, upload key or Play app signing key), so it always matches the build.
    *
    * @since 9.0.0
    */
@@ -107,13 +108,16 @@ export interface BaseOptions {
    */
   brokerRedirectUriRegistered?: boolean;
   /**
-   * The redirect URI of the web app. It must be registered in the Single-page application platform
-   * of the app registration.
+   * The redirect URI. It must be registered in the app registration.
    *
-   * Only available on Web.
+   * - Android: `msauth://<package name>/<url encoded signature hash>`. The plugin checks that it uses the
+   *   app's package name and the hash of the key that signed the installed app, and rejects with
+   *   `INVALID_OPTIONS` (naming the expected URI) when it does not. Defaults to that URI.
+   * - iOS: defaults to `msauth.<bundle id>://auth`. MSAL checks the value.
+   * - Web: a page of the app's origin, registered in the Single-page application platform. Defaults to the
+   *   current page URL without query and hash.
    *
    * @since 9.0.0
-   * @default The current page URL without query and hash.
    */
   redirectUri?: string;
 }

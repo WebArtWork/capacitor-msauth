@@ -23,7 +23,6 @@ import com.microsoft.identity.client.exception.MsalUiRequiredException;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
-import java.net.URLEncoder;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -239,10 +238,20 @@ public class MsAuthPlugin extends Plugin {
             return null;
         }
 
-        if (keyHash == null || keyHash.isEmpty()) {
-            call.reject("Invalid key hash specified.", ErrorCode.INVALID_OPTIONS);
+        String redirectUri;
+        try {
+            boolean needsSignatureHash = keyHash == null || keyHash.isEmpty() || call.getString("redirectUri") != null;
+            redirectUri = RedirectUri.resolve(
+                getActivity().getApplicationContext().getPackageName(),
+                call.getString("redirectUri"),
+                keyHash,
+                needsSignatureHash ? getSignatureHash() : null
+            );
+        } catch (IllegalArgumentException ex) {
+            call.reject(ex.getMessage(), ErrorCode.INVALID_OPTIONS);
             return null;
         }
+        Logger.info(TAG, "Redirect URI: " + redirectUri);
 
         AuthorityType authorityType;
         try {
@@ -252,7 +261,7 @@ public class MsAuthPlugin extends Plugin {
             return null;
         }
 
-        return this.createContext(clientId, domainHint, tenant, authorityType, authorityUrl, keyHash, brokerRedirectUriRegistered);
+        return this.createContext(clientId, domainHint, tenant, authorityType, authorityUrl, redirectUri, brokerRedirectUriRegistered);
     }
 
     private ISingleAccountPublicClientApplication createContext(
@@ -261,13 +270,11 @@ public class MsAuthPlugin extends Plugin {
         @Nullable String tenant,
         AuthorityType authorityType,
         @Nullable String customAuthorityUrl,
-        String keyHash,
+        String redirectUri,
         Boolean brokerRedirectUriRegistered
     ) throws MsalException, InterruptedException, IOException, JSONException {
         String tenantId = tenant != null ? tenant : "common";
         String authorityUrl = customAuthorityUrl != null ? customAuthorityUrl : "https://login.microsoftonline.com/" + tenantId;
-        String urlEncodedKeyHash = URLEncoder.encode(keyHash, "UTF-8");
-        String redirectUri = "msauth://" + getActivity().getApplicationContext().getPackageName() + "/" + urlEncodedKeyHash;
 
         JSONObject configFile = new JSONObject();
         JSONObject authorityConfig = new JSONObject();
@@ -315,6 +322,17 @@ public class MsAuthPlugin extends Plugin {
         }
 
         return config;
+    }
+
+    /** Reads the signature hash of the installed app, so the redirect URI matches the key that signed it. */
+    @Nullable
+    protected String getSignatureHash() {
+        try {
+            return SignatureHash.of(getContext());
+        } catch (Exception ex) {
+            Logger.error(TAG, "Unable to read the app's signature hash", ex);
+            return null;
+        }
     }
 
     private String getMessage(MsalException ex, String fallback) {

@@ -9,5 +9,6 @@
 - Android: MSAL 8.7.1. Web: `@azure/msal-browser` 4.x.
 - iOS: handle the MSAL redirect without changes to the `AppDelegate`.
 - Return `expiresOn` and `account` from `login(...)`, and reject with the error codes `USER_CANCELED`, `NO_ACCOUNT` and `INVALID_OPTIONS`.
-- Add the `redirectUri` option for the web.
+- Android: `keyHash` is optional, the plugin reads the signature hash of the installed app and registers the redirect activity itself.
+- Add the `redirectUri` option on every platform. On Android the plugin checks it against the package name and the signing key.
 - Android: write the MSAL configuration inside the app's files directory and delete it after use.

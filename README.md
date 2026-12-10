@@ -29,29 +29,21 @@ npx cap sync
 1. Create an app registration in the [Microsoft Entra admin center](https://entra.microsoft.com).
 2. Under **Authentication**, add a platform for every platform your app runs on:
    - **iOS / macOS**: the bundle identifier of the app (Xcode, General tab).
-   - **Android**: the package name from `AndroidManifest.xml` and the signature hash of your signing key.
-     Keep the hash: you pass it as `keyHash`.
+   - **Android**: the package name and the signature hash of every key that signs the app (see
+     [Android](#android)).
    - **Single-page application**: the redirect URI of the web app (see [Web](#web)).
 
 ### Android
 
-Add the MSAL redirect activity to the `<application>` element of `android/app/src/main/AndroidManifest.xml`.
-Replace the package name and the URL encoded key hash:
+The plugin registers the MSAL redirect activity in its own manifest and reads the signature hash of the key
+that signed the installed app, so the redirect URI is always `msauth://<package name>/<signature hash>`
+for the build that runs. Register that URI for every key you sign with (debug, upload and Play app signing):
+the plugin logs the redirect URI it uses, and a wrong `redirectUri` is rejected with the URI it expected.
 
-```xml
-<activity
-    android:name="com.microsoft.identity.client.BrowserTabActivity"
-    android:exported="true">
-    <intent-filter>
-        <action android:name="android.intent.action.VIEW" />
-        <category android:name="android.intent.category.DEFAULT" />
-        <category android:name="android.intent.category.BROWSABLE" />
-        <data
-            android:scheme="msauth"
-            android:host="com.example.app"
-            android:path="/<key hash>" />
-    </intent-filter>
-</activity>
+To print a hash from a keystore:
+
+```bash
+keytool -exportcert -alias androiddebugkey -keystore ~/.android/debug.keystore | openssl sha1 -binary | openssl base64
 ```
 
 MSAL needs the Duo SDK feed. Add it to the repositories in `android/build.gradle`:
@@ -115,7 +107,6 @@ import { ErrorCode, MsAuthPlugin } from '@wawjs/capacitor-msauth';
 const options = {
   clientId: '00000000-0000-0000-0000-000000000000',
   tenant: 'contoso.onmicrosoft.com',
-  keyHash: 'Xo8WBi6jzSxKDVR4drqm84yr9iU=', // Android only
 };
 
 const login = async () => {
@@ -148,7 +139,6 @@ await MsAuthPlugin.login({
   authorityType: 'B2C',
   authorityUrl: 'https://contoso.b2clogin.com/contoso.onmicrosoft.com/B2C_1_signin',
   knownAuthorities: ['contoso.b2clogin.com'],
-  keyHash: 'Xo8WBi6jzSxKDVR4drqm84yr9iU=',
   scopes: ['https://contoso.onmicrosoft.com/api/read'],
 });
 ```
@@ -272,17 +262,17 @@ is the same as `logout(...)`, except that it also resolves when no account is si
 
 #### BaseOptions
 
-| Prop                              | Type                                                    | Description                                                                                                                                                                                                                                    | Default                                                   | Since |
-| --------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ----- |
-| **`clientId`**                    | <code>string</code>                                     | The application (client) ID of the app registration.                                                                                                                                                                                           |                                                           | 9.0.0 |
-| **`tenant`**                      | <code>string</code>                                     | The tenant to sign in to: a tenant ID, a domain, `common`, `organizations` or `consumers`. Used to build the authority URL when `authorityUrl` is not set.                                                                                     | <code>'common'</code>                                     | 9.0.0 |
-| **`domainHint`**                  | <code>string</code>                                     | A domain hint that skips the account picker for federated tenants.                                                                                                                                                                             |                                                           | 9.0.0 |
-| **`authorityType`**               | <code><a href="#authoritytype">AuthorityType</a></code> | The type of the authority. - `AAD`: Microsoft Entra ID (work, school and personal Microsoft accounts). - `B2C`: Azure AD B2C. - `CIAM`: Microsoft Entra External ID.                                                                           | <code>'AAD'</code>                                        | 9.0.0 |
-| **`authorityUrl`**                | <code>string</code>                                     | The full authority URL. Overrides `tenant`. Required for `B2C` (for example `https://contoso.b2clogin.com/contoso.onmicrosoft.com/B2C_1_signin`) and `CIAM` (for example `https://contoso.ciamlogin.com/contoso.onmicrosoft.com`).             |                                                           | 9.0.0 |
-| **`knownAuthorities`**            | <code>string[]</code>                                   | Hosts of the authorities the app trusts. Needed for `B2C` and `CIAM` authorities. Only available on Web and iOS. On iOS the plugin trusts the configured `B2C` or `CIAM` authority automatically.                                              |                                                           | 9.0.0 |
-| **`keyHash`**                     | <code>string</code>                                     | The signature hash of the app's signing key, as registered in the Android platform of the app registration. The redirect URI is `msauth://&lt;package name&gt;/&lt;url encoded key hash&gt;`. Only available on Android, where it is required. |                                                           | 9.0.0 |
-| **`brokerRedirectUriRegistered`** | <code>boolean</code>                                    | Set to `true` when the broker redirect URI is registered, so the plugin can sign in through the Microsoft Authenticator or Company Portal app. Only available on Android.                                                                      | <code>false</code>                                        | 9.0.0 |
-| **`redirectUri`**                 | <code>string</code>                                     | The redirect URI of the web app. It must be registered in the Single-page application platform of the app registration. Only available on Web.                                                                                                 | <code>The current page URL without query and hash.</code> | 9.0.0 |
+| Prop                              | Type                                                    | Description                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                    | Default               | Since |
+| --------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------- | ----- |
+| **`clientId`**                    | <code>string</code>                                     | The application (client) ID of the app registration.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                           |                       | 9.0.0 |
+| **`tenant`**                      | <code>string</code>                                     | The tenant to sign in to: a tenant ID, a domain, `common`, `organizations` or `consumers`. Used to build the authority URL when `authorityUrl` is not set.                                                                                                                                                                                                                                                                                                                                                                                                                                     | <code>'common'</code> | 9.0.0 |
+| **`domainHint`**                  | <code>string</code>                                     | A domain hint that skips the account picker for federated tenants.                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                                             |                       | 9.0.0 |
+| **`authorityType`**               | <code><a href="#authoritytype">AuthorityType</a></code> | The type of the authority. - `AAD`: Microsoft Entra ID (work, school and personal Microsoft accounts). - `B2C`: Azure AD B2C. - `CIAM`: Microsoft Entra External ID.                                                                                                                                                                                                                                                                                                                                                                                                                           | <code>'AAD'</code>    | 9.0.0 |
+| **`authorityUrl`**                | <code>string</code>                                     | The full authority URL. Overrides `tenant`. Required for `B2C` (for example `https://contoso.b2clogin.com/contoso.onmicrosoft.com/B2C_1_signin`) and `CIAM` (for example `https://contoso.ciamlogin.com/contoso.onmicrosoft.com`).                                                                                                                                                                                                                                                                                                                                                             |                       | 9.0.0 |
+| **`knownAuthorities`**            | <code>string[]</code>                                   | Hosts of the authorities the app trusts. Needed for `B2C` and `CIAM` authorities. Only available on Web and iOS. On iOS the plugin trusts the configured `B2C` or `CIAM` authority automatically.                                                                                                                                                                                                                                                                                                                                                                                              |                       | 9.0.0 |
+| **`keyHash`**                     | <code>string</code>                                     | The signature hash of the app's signing key, as registered in the Android platform of the app registration. The redirect URI is `msauth://&lt;package name&gt;/&lt;url encoded key hash&gt;`. Only available on Android. Optional: by default the plugin reads the hash of the key that signed the installed app (debug key, upload key or Play app signing key), so it always matches the build.                                                                                                                                                                                              |                       | 9.0.0 |
+| **`brokerRedirectUriRegistered`** | <code>boolean</code>                                    | Set to `true` when the broker redirect URI is registered, so the plugin can sign in through the Microsoft Authenticator or Company Portal app. Only available on Android.                                                                                                                                                                                                                                                                                                                                                                                                                      | <code>false</code>    | 9.0.0 |
+| **`redirectUri`**                 | <code>string</code>                                     | The redirect URI. It must be registered in the app registration. - Android: `msauth://&lt;package name&gt;/&lt;url encoded signature hash&gt;`. The plugin checks that it uses the app's package name and the hash of the key that signed the installed app, and rejects with `INVALID_OPTIONS` (naming the expected URI) when it does not. Defaults to that URI. - iOS: defaults to `msauth.&lt;bundle id&gt;://auth`. MSAL checks the value. - Web: a page of the app's origin, registered in the Single-page application platform. Defaults to the current page URL without query and hash. |                       | 9.0.0 |
 
 
 ### Type Aliases

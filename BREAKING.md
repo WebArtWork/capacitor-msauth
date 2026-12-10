@@ -40,6 +40,9 @@ npx cap sync
 
 - The Gradle variable that sets the MSAL version is now `msalVersion` (before: `recognizebvMSALVersion`),
   and the default is now MSAL 8.7.1 (before: 5.x).
+- `keyHash` is optional: the plugin reads the hash of the key that signed the app. The plugin also registers
+  `BrowserTabActivity` itself, so you can remove it from your `AndroidManifest.xml` (keeping it does no
+  harm).
 - The Java package is now `work.webart.capacitorjs.plugins.msauth` (before: `nl.recognize.msauthplugin`). This
   only matters if you register the plugin by hand or reference its classes in ProGuard rules.
 
