@@ -1,4 +1,4 @@
-package nl.recognize.msauthplugin;
+package work.webart.capacitorjs.plugins.msauth;
 
 import android.Manifest;
 import androidx.annotation.NonNull;

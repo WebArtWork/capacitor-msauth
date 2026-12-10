@@ -2,11 +2,11 @@
 import PackageDescription
 
 let package = Package(
-    name: "RecognizebvCapacitorPluginMsauth",
+    name: "WawjsCapacitorMsauth",
     platforms: [.iOS(.v16)],
     products: [
         .library(
-            name: "RecognizebvCapacitorPluginMsauth",
+            name: "WawjsCapacitorMsauth",
             targets: ["MsAuthPlugin"])
     ],
     dependencies: [

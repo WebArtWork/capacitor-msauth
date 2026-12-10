@@ -1,4 +1,4 @@
-rootProject.name = "capacitor-plugin-msauth-android"
+rootProject.name = "capacitor-msauth"
 
 include ':capacitor-android'
 project(':capacitor-android').projectDir = new File('../node_modules/@capacitor/android/capacitor')

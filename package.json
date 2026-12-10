@@ -1,7 +1,7 @@
 {
-  "name": "@recognizebv/capacitor-plugin-msauth",
-  "version": "3.6.2",
-  "description": "This plugin enables MSAL support for Capacitor.",
+  "name": "@wawjs/capacitor-msauth",
+  "version": "9.0.0",
+  "description": "Capacitor plugin for Microsoft sign-in with MSAL (Microsoft Entra ID, Azure AD B2C and Entra External ID) on Android, iOS and the web.",
   "main": "dist/plugin.cjs.js",
   "module": "dist/esm/index.js",
   "types": "dist/esm/index.d.ts",
@@ -12,26 +12,39 @@
     "android/proguard-rules.pro",
     "dist/",
     "ios/Plugin/",
-    "Package.swift",
-    "RecognizebvCapacitorPluginMsauth.podspec"
+    "WawjsCapacitorMsauth.podspec",
+    "Package.swift"
   ],
-  "author": "Recognize",
-  "license": "LGPL-3.0",
+  "author": "Web Art Work (https://webart.work)",
+  "contributors": [
+    "Recognize (https://github.com/recognizegroup/capacitor-plugin-msauth)"
+  ],
+  "license": "LGPL-3.0-only",
   "repository": {
     "type": "git",
-    "url": "https://github.com/recognizegroup/capacitor-plugin-msauth.git"
+    "url": "git+https://github.com/WebArtWork/capacitor-msauth.git"
   },
   "bugs": {
-    "url": "https://github.com/recognizegroup/capacitor-plugin-msauth/issues"
+    "url": "https://github.com/WebArtWork/capacitor-msauth/issues"
   },
+  "homepage": "https://github.com/WebArtWork/capacitor-msauth#readme",
   "keywords": [
     "capacitor",
     "plugin",
     "native",
+    "ionic",
+    "android",
+    "ios",
+    "web",
     "msal",
     "microsoft",
+    "entra",
     "azure",
-    "authentication"
+    "azure-ad",
+    "b2c",
+    "authentication",
+    "sign-in",
+    "capacitor-plugin"
   ],
   "scripts": {
     "verify": "npm run verify:ios && npm run verify:android && npm run verify:web",
@@ -68,11 +81,11 @@
   "peerDependencies": {
     "@capacitor/core": ">=9.0.0"
   },
-  "prettier": "@ionic/prettier-config",
-  "swiftlint": "@ionic/swiftlint-config",
   "dependencies": {
     "@azure/msal-browser": "^2.32.2"
   },
+  "prettier": "@ionic/prettier-config",
+  "swiftlint": "@ionic/swiftlint-config",
   "eslintConfig": {
     "extends": "@ionic/eslint-config/recommended"
   },
@@ -88,5 +101,8 @@
     "tasks": [
       "npm run precommit"
     ]
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

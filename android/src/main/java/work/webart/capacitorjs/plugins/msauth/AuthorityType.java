@@ -1,4 +1,4 @@
-package nl.recognize.msauthplugin;
+package work.webart.capacitorjs.plugins.msauth;
 
 public enum AuthorityType {
     AAD,
