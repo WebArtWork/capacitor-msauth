@@ -7,7 +7,25 @@ This is a fork of [`@recognizebv/capacitor-plugin-msauth`](https://github.com/re
 maintained by [Web Art Work](https://webart.work). Moving from the original package takes a few renames:
 see [BREAKING.md](BREAKING.md).
 
-## Compatibility
+## When to use it
+
+Use this plugin when the app needs what only the native Microsoft Authentication Library gives:
+
+- **Microsoft access tokens that stay valid.** The app calls Microsoft Graph (mail, calendar, OneDrive,
+  SharePoint, Teams) or a company API protected by Microsoft Entra ID. MSAL caches the tokens in the
+  Keychain or the Android Keystore and renews them silently.
+- **Company policies.** The users' tenant uses Conditional Access (for example "only from a compliant
+  device") or Intune app protection. These go through the Microsoft Authenticator or Company Portal app,
+  which only a native SDK can talk to.
+- **Single sign-on on managed devices.** A user already signed in through Authenticator or Company Portal
+  signs in without typing a password, with passwordless and certificate-based sign-in included.
+- **Azure AD B2C or Microsoft Entra External ID** as the app's own customer identity service.
+
+If the app only needs "Sign in with Microsoft" as one more button next to Google and Apple, and its back end
+trusts Firebase, use the Microsoft provider of Firebase Authentication instead (`OAuthProvider('microsoft.com')`):
+it needs no native code. It gives the app a Microsoft access token only at sign-in and does not renew it, so
+it does not suit apps that keep calling Microsoft APIs.
+
 
 The major version of the plugin follows the major version of Capacitor.
 
