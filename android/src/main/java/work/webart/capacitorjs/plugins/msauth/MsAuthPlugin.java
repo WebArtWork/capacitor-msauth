@@ -2,22 +2,31 @@ package work.webart.capacitorjs.plugins.msauth;
 
 import android.Manifest;
 import androidx.annotation.NonNull;
-import com.getcapacitor.JSObject;
+import androidx.annotation.Nullable;
+import com.getcapacitor.JSArray;
 import com.getcapacitor.Logger;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
 import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
-import com.microsoft.identity.client.*;
+import com.microsoft.identity.client.AcquireTokenParameters;
+import com.microsoft.identity.client.AcquireTokenSilentParameters;
+import com.microsoft.identity.client.AuthenticationCallback;
+import com.microsoft.identity.client.IAccount;
+import com.microsoft.identity.client.IAuthenticationResult;
+import com.microsoft.identity.client.ICurrentAccountResult;
+import com.microsoft.identity.client.ISingleAccountPublicClientApplication;
+import com.microsoft.identity.client.Prompt;
 import com.microsoft.identity.client.exception.MsalException;
 import com.microsoft.identity.client.exception.MsalUiRequiredException;
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
 import java.net.URLEncoder;
-import java.util.Arrays;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.UUID;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -27,6 +36,8 @@ import org.json.JSONObject;
     permissions = { @Permission(alias = "network", strings = { Manifest.permission.ACCESS_NETWORK_STATE, Manifest.permission.INTERNET }) }
 )
 public class MsAuthPlugin extends Plugin {
+
+    private static final String TAG = "MsAuthPlugin";
 
     private final PublicClientApplicationFactory publicClientApplicationFactory;
 
@@ -42,133 +53,117 @@ public class MsAuthPlugin extends Plugin {
     public void login(final PluginCall call) {
         try {
             ISingleAccountPublicClientApplication context = this.createContextFromPluginCall(call);
-
             if (context == null) {
-                call.reject("Context was null");
                 return;
             }
 
-            Prompt prompt = Prompt.SELECT_ACCOUNT;
-            if (call.getString("prompt") != null) {
-                switch (call.getString("prompt").toLowerCase()) {
-                    case "select_account":
-                        prompt = Prompt.SELECT_ACCOUNT;
-                        break;
-                    case "login":
-                        prompt = Prompt.LOGIN;
-                        break;
-                    case "consent":
-                        prompt = Prompt.CONSENT;
-                        break;
-                    case "none":
-                        prompt = Prompt.WHEN_REQUIRED;
-                        break;
-                    case "create":
-                        prompt = Prompt.CREATE;
-                        break;
-                    default:
-                        Logger.warn("Unrecognized prompt option: " + call.getString("prompt"));
-                        break;
-                }
-            }
-
-            this.acquireToken(context, call.getArray("scopes").toList(), prompt, tokenResult -> {
-                    if (tokenResult != null) {
-                        JSObject result = new JSObject();
-                        result.put("accessToken", tokenResult.getAccessToken());
-                        result.put("idToken", tokenResult.getIdToken());
-                        JSONArray scopes = new JSONArray(Arrays.asList(tokenResult.getScopes()));
-                        result.put("scopes", scopes);
-
-                        call.resolve(result);
-                    } else {
-                        call.reject("Unable to obtain access token");
+            this.acquireToken(
+                context,
+                getScopes(call),
+                getPrompt(call.getString("prompt")),
+                call.getString("domainHint"),
+                new TokenResultCallback() {
+                    @Override
+                    public void onSuccess(@NonNull TokenResult tokenResult) {
+                        call.resolve(tokenResult.toJSObject());
                     }
-                });
+
+                    @Override
+                    public void onError(@NonNull String message, @Nullable String code) {
+                        call.reject(message, code);
+                    }
+                }
+            );
+        } catch (MsalException ex) {
+            Logger.error(TAG, "Unable to sign in", ex);
+            call.reject(getMessage(ex, "Unable to sign in."), null, ex);
         } catch (Exception ex) {
-            Logger.error("Unable to login: " + ex.getMessage(), ex);
-            call.reject("Unable to fetch access token.");
+            Logger.error(TAG, "Unable to sign in", ex);
+            call.reject("Unable to sign in.", null, ex);
         }
     }
 
     @PluginMethod
     public void logout(final PluginCall call) {
-        try {
-            ISingleAccountPublicClientApplication context = this.createContextFromPluginCall(call);
-
-            if (context == null) {
-                call.reject("Context was null");
-                return;
-            }
-
-            if (context.getCurrentAccount() == null) {
-                call.reject("Nothing to sign out from.");
-            } else {
-                context.signOut(
-                    new ISingleAccountPublicClientApplication.SignOutCallback() {
-                        @Override
-                        public void onSignOut() {
-                            call.resolve();
-                        }
-
-                        @Override
-                        public void onError(@NonNull MsalException ex) {
-                            Logger.error("Error occurred during logout", ex);
-                            call.reject("Unable to sign out.");
-                        }
-                    }
-                );
-            }
-        } catch (Exception ex) {
-            Logger.error("Exception occurred during logout", ex);
-            call.reject("Unable to fetch context.");
-        }
+        signOut(call, false);
     }
 
     @PluginMethod
     public void logoutAll(final PluginCall call) {
-        logout(call);
+        // The plugin uses single-account mode, so there is at most one account to sign out.
+        signOut(call, true);
     }
 
     protected String getAuthorityUrl(ISingleAccountPublicClientApplication context) {
         return context.getConfiguration().getDefaultAuthority().getAuthorityURL().toString();
     }
 
+    private void signOut(final PluginCall call, boolean resolveWithoutAccount) {
+        try {
+            ISingleAccountPublicClientApplication context = this.createContextFromPluginCall(call);
+            if (context == null) {
+                return;
+            }
+
+            if (context.getCurrentAccount().getCurrentAccount() == null) {
+                if (resolveWithoutAccount) {
+                    call.resolve();
+                } else {
+                    call.reject("Nothing to sign out from.", ErrorCode.NO_ACCOUNT);
+                }
+                return;
+            }
+
+            context.signOut(
+                new ISingleAccountPublicClientApplication.SignOutCallback() {
+                    @Override
+                    public void onSignOut() {
+                        call.resolve();
+                    }
+
+                    @Override
+                    public void onError(@NonNull MsalException ex) {
+                        Logger.error(TAG, "Unable to sign out", ex);
+                        call.reject(getMessage(ex, "Unable to sign out."), null, ex);
+                    }
+                }
+            );
+        } catch (MsalException ex) {
+            Logger.error(TAG, "Unable to sign out", ex);
+            call.reject(getMessage(ex, "Unable to sign out."), null, ex);
+        } catch (Exception ex) {
+            Logger.error(TAG, "Unable to sign out", ex);
+            call.reject("Unable to sign out.", null, ex);
+        }
+    }
+
     private void acquireToken(
         ISingleAccountPublicClientApplication context,
         List<String> scopes,
         Prompt prompt,
+        @Nullable String domainHint,
         final TokenResultCallback callback
     ) throws MsalException, InterruptedException {
         String authority = getAuthorityUrl(context);
 
         ICurrentAccountResult result = context.getCurrentAccount();
-        if (result.getCurrentAccount() != null) {
+        IAccount currentAccount = result.getCurrentAccount();
+        if (currentAccount != null) {
             try {
-                Logger.info("Starting silent login flow");
-                AcquireTokenSilentParameters.Builder builder = new AcquireTokenSilentParameters.Builder()
+                Logger.info(TAG, "Starting silent sign-in");
+                AcquireTokenSilentParameters parameters = new AcquireTokenSilentParameters.Builder()
                     .withScopes(scopes)
                     .fromAuthority(authority)
-                    .forAccount(result.getCurrentAccount());
-
-                AcquireTokenSilentParameters parameters = builder.build();
-                IAuthenticationResult silentAuthResult = context.acquireTokenSilent(parameters);
-                IAccount account = silentAuthResult.getAccount();
-
-                TokenResult tokenResult = new TokenResult();
-                tokenResult.setAccessToken(silentAuthResult.getAccessToken());
-                tokenResult.setIdToken(account.getIdToken());
-                tokenResult.setScopes(silentAuthResult.getScope());
-
-                callback.tokenReceived(tokenResult);
-
+                    .forAccount(currentAccount)
+                    .build();
+                callback.onSuccess(new TokenResult(context.acquireTokenSilent(parameters)));
                 return;
             } catch (MsalUiRequiredException ex) {
-                Logger.error("Silent login failed", ex);
+                Logger.info(TAG, "Silent sign-in needs user interaction: " + ex.getErrorCode());
             }
         }
 
-        Logger.info("Starting interactive login flow");
+        Logger.info(TAG, "Starting interactive sign-in");
         AcquireTokenParameters.Builder params = new AcquireTokenParameters.Builder()
             .startAuthorizationFromActivity(this.getActivity())
             .withScopes(scopes)
@@ -177,40 +172,60 @@ public class MsAuthPlugin extends Plugin {
                 new AuthenticationCallback() {
                     @Override
                     public void onCancel() {
-                        Logger.info("Login cancelled");
-                        callback.tokenReceived(null);
+                        callback.onError("The user canceled the sign-in.", ErrorCode.USER_CANCELED);
                     }
 
                     @Override
                     public void onSuccess(IAuthenticationResult authenticationResult) {
-                        TokenResult tokenResult = new TokenResult();
-
-                        IAccount account = authenticationResult.getAccount();
-                        tokenResult.setAccessToken(authenticationResult.getAccessToken());
-                        tokenResult.setIdToken(account.getIdToken());
-                        tokenResult.setScopes(authenticationResult.getScope());
-
-                        callback.tokenReceived(tokenResult);
+                        callback.onSuccess(new TokenResult(authenticationResult));
                     }
 
                     @Override
                     public void onError(MsalException ex) {
-                        Logger.error("Unable to acquire token interactively", ex);
-                        callback.tokenReceived(null);
+                        Logger.error(TAG, "Unable to acquire a token interactively", ex);
+                        callback.onError(getMessage(ex, "Unable to sign in."), null);
                     }
                 }
             );
 
-        if (result.getCurrentAccount() != null) {
-            // Set loginHint otherwise MSAL throws an exception because of mismatched account
-            params.withLoginHint(result.getCurrentAccount().getUsername());
+        if (currentAccount != null) {
+            // MSAL rejects an interactive sign-in for another account while one is signed in.
+            params.withLoginHint(currentAccount.getUsername());
         }
 
         context.acquireToken(params.build());
     }
 
+    private List<String> getScopes(PluginCall call) throws JSONException {
+        JSArray scopes = call.getArray("scopes");
+        return scopes != null ? scopes.toList() : new ArrayList<>();
+    }
+
+    private Prompt getPrompt(@Nullable String prompt) {
+        if (prompt == null) {
+            return Prompt.SELECT_ACCOUNT;
+        }
+        switch (prompt.toLowerCase()) {
+            case "login":
+                return Prompt.LOGIN;
+            case "consent":
+                return Prompt.CONSENT;
+            case "none":
+                return Prompt.WHEN_REQUIRED;
+            case "create":
+                return Prompt.CREATE;
+            case "select_account":
+                return Prompt.SELECT_ACCOUNT;
+            default:
+                Logger.warn(TAG, "Unknown prompt option: " + prompt);
+                return Prompt.SELECT_ACCOUNT;
+        }
+    }
+
+    @Nullable
     private ISingleAccountPublicClientApplication createContextFromPluginCall(PluginCall call)
-        throws MsalException, InterruptedException, IOException, JSONException {
+        throws MsalException, InterruptedException, IOException, JSONException
+    {
         String clientId = call.getString("clientId");
         String domainHint = call.getString("domainHint");
         String tenant = call.getString("tenant");
@@ -219,20 +234,21 @@ public class MsAuthPlugin extends Plugin {
         String authorityUrl = call.getString("authorityUrl");
         Boolean brokerRedirectUriRegistered = call.getBoolean("brokerRedirectUriRegistered", false);
 
-        if (keyHash == null || keyHash.length() == 0) {
-            call.reject("Invalid key hash specified.");
+        if (clientId == null || clientId.isEmpty()) {
+            call.reject("Invalid client ID specified.", ErrorCode.INVALID_OPTIONS);
+            return null;
+        }
+
+        if (keyHash == null || keyHash.isEmpty()) {
+            call.reject("Invalid key hash specified.", ErrorCode.INVALID_OPTIONS);
             return null;
         }
 
         AuthorityType authorityType;
-        if (AuthorityType.AAD.name().equals(authorityTypeString)) {
-            authorityType = AuthorityType.AAD;
-        } else if (AuthorityType.B2C.name().equals(authorityTypeString)) {
-            authorityType = AuthorityType.B2C;
-        } else if (AuthorityType.CIAM.name().equals(authorityTypeString)) {
-            authorityType = AuthorityType.CIAM;
-        } else {
-            call.reject("Invalid authorityType specified. Only AAD, B2C and CIAM are supported.");
+        try {
+            authorityType = AuthorityType.valueOf(authorityTypeString);
+        } catch (IllegalArgumentException | NullPointerException ex) {
+            call.reject("Invalid authorityType specified. Only AAD, B2C and CIAM are supported.", ErrorCode.INVALID_OPTIONS);
             return null;
         }
 
@@ -241,14 +257,14 @@ public class MsAuthPlugin extends Plugin {
 
     private ISingleAccountPublicClientApplication createContext(
         String clientId,
-        String domainHint,
-        String tenant,
+        @Nullable String domainHint,
+        @Nullable String tenant,
         AuthorityType authorityType,
-        String customAuthorityUrl,
+        @Nullable String customAuthorityUrl,
         String keyHash,
         Boolean brokerRedirectUriRegistered
     ) throws MsalException, InterruptedException, IOException, JSONException {
-        String tenantId = (tenant != null ? tenant : "common");
+        String tenantId = tenant != null ? tenant : "common";
         String authorityUrl = customAuthorityUrl != null ? customAuthorityUrl : "https://login.microsoftonline.com/" + tenantId;
         String urlEncodedKeyHash = URLEncoder.encode(keyHash, "UTF-8");
         String redirectUri = "msauth://" + getActivity().getApplicationContext().getPackageName() + "/" + urlEncodedKeyHash;
@@ -260,7 +276,7 @@ public class MsAuthPlugin extends Plugin {
             case AAD:
                 authorityConfig.put("type", AuthorityType.AAD.name());
                 authorityConfig.put("authority_url", authorityUrl);
-                authorityConfig.put("audience", (new JSONObject()).put("type", "AzureADMultipleOrgs").put("tenant_id", tenantId));
+                authorityConfig.put("audience", new JSONObject().put("type", "AzureADMultipleOrgs").put("tenant_id", tenantId));
                 configFile.put("broker_redirect_uri_registered", brokerRedirectUriRegistered);
                 break;
             case B2C:
@@ -278,23 +294,20 @@ public class MsAuthPlugin extends Plugin {
         configFile.put("authorization_user_agent", "DEFAULT");
         configFile.put("redirect_uri", redirectUri);
         configFile.put("account_mode", "SINGLE");
-        configFile.put("authorities", (new JSONArray()).put(authorityConfig));
+        configFile.put("authorities", new JSONArray().put(authorityConfig));
 
         File config = writeJSONObjectConfig(configFile);
-        ISingleAccountPublicClientApplication app = publicClientApplicationFactory.createSingleAccountPublicClientApplication(
-            getContext().getApplicationContext(),
-            config
-        );
-
-        if (!config.delete()) {
-            Logger.warn("Warning! Unable to delete config file.");
+        try {
+            return publicClientApplicationFactory.createSingleAccountPublicClientApplication(getContext().getApplicationContext(), config);
+        } finally {
+            if (!config.delete()) {
+                Logger.warn(TAG, "Unable to delete the MSAL config file.");
+            }
         }
-
-        return app;
     }
 
     private File writeJSONObjectConfig(JSONObject data) throws IOException {
-        File config = new File(getActivity().getFilesDir() + "auth_config.json");
+        File config = new File(getActivity().getFilesDir(), "msauth_config_" + UUID.randomUUID() + ".json");
 
         try (FileWriter writer = new FileWriter(config, false)) {
             writer.write(data.toString());
@@ -302,5 +315,10 @@ public class MsAuthPlugin extends Plugin {
         }
 
         return config;
+    }
+
+    private String getMessage(MsalException ex, String fallback) {
+        String message = ex.getMessage();
+        return message != null && !message.isEmpty() ? message : fallback;
     }
 }

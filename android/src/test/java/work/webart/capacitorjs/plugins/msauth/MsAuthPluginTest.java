@@ -96,11 +96,11 @@ class MsAuthPluginTest {
         // Setup plugin call
         PluginCall pluginCallMock = mock(PluginCall.class);
         initializePluginCallMockWithDefaults(pluginCallMock);
-        IAuthenticationResult result = createAuthenticationResult(
-            "access-token",
-            ID_TOKEN,
-            new String[] { "mocked-scope", "openid", "profile" }
-        );
+        IAuthenticationResult result = createAuthenticationResult("access-token", ID_TOKEN, new String[] {
+            "mocked-scope",
+            "openid",
+            "profile"
+        });
         ICurrentAccountResult currentAccountResult = new CurrentAccountResult(result.getAccount(), null, true);
         when(singleAccountPublicClientApplication.getCurrentAccount()).thenReturn(currentAccountResult);
 
