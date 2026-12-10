@@ -1,58 +1,74 @@
-import { PublicClientApplication } from '@azure/msal-browser';
+import type { AuthenticationResult, Configuration, IPublicClientApplication } from '@azure/msal-browser';
+import { BrowserAuthError, BrowserAuthErrorCodes, createStandardPublicClientApplication } from '@azure/msal-browser';
 import { WebPlugin } from '@capacitor/core';
 
-import type { BaseOptions, MsAuthPlugin } from './definitions';
+import type { BaseOptions, LoginOptions, LoginResult, LogoutOptions, MsAuthPlugin } from './definitions';
+import { ErrorCode } from './definitions';
 
-interface WebBaseOptions extends BaseOptions {
-  redirectUri?: string;
-}
+export class MsAuthWeb extends WebPlugin implements MsAuthPlugin {
+  async login(options: LoginOptions): Promise<LoginResult> {
+    const context = await this.createContext(options);
+    const scopes = options.scopes ?? [];
+    const account = context.getAllAccounts()[0];
 
-interface WebLoginOptions extends WebBaseOptions {
-  scopes: string[];
-}
-
-type WebLogoutOptions = WebBaseOptions;
-
-interface AuthResult {
-  accessToken: string;
-  idToken: string;
-  scopes: string[];
-}
-
-export class MsAuth extends WebPlugin implements MsAuthPlugin {
-  async login(options: WebLoginOptions): Promise<AuthResult> {
-    const context = this.createContext(options);
+    if (account) {
+      try {
+        return this.toLoginResult(await context.acquireTokenSilent({ scopes, account }));
+      } catch {
+        // Fall back to the interactive sign-in, like the native platforms do.
+      }
+    }
 
     try {
-      return await this.acquireTokenSilently(context, options.scopes).catch(() =>
-        this.acquireTokenInteractively(context, options.scopes),
-      );
+      const result = await context.acquireTokenPopup({
+        scopes,
+        prompt: options.prompt ?? 'select_account',
+        domainHint: options.domainHint,
+        loginHint: account?.username,
+      });
+      return this.toLoginResult(result);
     } catch (error) {
-      console.error('MSAL: Error occurred while logging in', error);
-
-      throw error;
+      throw this.toPluginError(error);
     }
   }
 
-  logout(options: WebLogoutOptions): Promise<void> {
-    const context = this.createContext(options);
+  async logout(options: LogoutOptions): Promise<void> {
+    const context = await this.createContext(options);
+    const account = context.getAllAccounts()[0];
 
-    if (!context.getAllAccounts()[0]) {
-      return Promise.reject(new Error('Nothing to sign out from.'));
-    } else {
-      return context.logoutPopup();
+    if (!account) {
+      throw this.createError('Nothing to sign out from.', ErrorCode.NoAccount);
+    }
+
+    try {
+      await context.logoutPopup({ account });
+    } catch (error) {
+      throw this.toPluginError(error);
     }
   }
 
-  logoutAll(options: WebLogoutOptions): Promise<void> {
-    return this.logout(options);
+  async logoutAll(options: LogoutOptions): Promise<void> {
+    const context = await this.createContext(options);
+
+    if (context.getAllAccounts().length === 0) {
+      return;
+    }
+
+    try {
+      await context.logoutPopup();
+    } catch (error) {
+      throw this.toPluginError(error);
+    }
   }
 
-  private createContext(options: WebBaseOptions) {
-    const config = {
+  private async createContext(options: BaseOptions): Promise<IPublicClientApplication> {
+    if (!options.clientId) {
+      throw this.createError('Invalid client ID specified.', ErrorCode.InvalidOptions);
+    }
+
+    const config: Configuration = {
       auth: {
         clientId: options.clientId,
-        domainHint: options.domainHint,
         authority: options.authorityUrl ?? `https://login.microsoftonline.com/${options.tenant ?? 'common'}`,
         knownAuthorities: options.knownAuthorities,
         redirectUri: options.redirectUri ?? this.getCurrentUrl(),
@@ -62,28 +78,34 @@ export class MsAuth extends WebPlugin implements MsAuthPlugin {
       },
     };
 
-    return new PublicClientApplication(config);
+    return createStandardPublicClientApplication(config);
   }
 
   private getCurrentUrl(): string {
     return window.location.href.split(/[?#]/)[0];
   }
 
-  private async acquireTokenInteractively(context: PublicClientApplication, scopes: string[]): Promise<AuthResult> {
-    const { accessToken, idToken } = await context.acquireTokenPopup({
-      scopes,
-      prompt: 'select_account',
-    });
-
-    return { accessToken, idToken, scopes };
+  private toLoginResult(result: AuthenticationResult): LoginResult {
+    return {
+      accessToken: result.accessToken,
+      idToken: result.idToken,
+      scopes: result.scopes,
+      expiresOn: result.expiresOn?.getTime(),
+      account: {
+        username: result.account?.username,
+        tenantId: result.tenantId || result.account?.tenantId,
+      },
+    };
   }
 
-  private async acquireTokenSilently(context: PublicClientApplication, scopes: string[]): Promise<AuthResult> {
-    const { accessToken, idToken } = await context.acquireTokenSilent({
-      scopes,
-      account: context.getAllAccounts()[0],
-    });
+  private toPluginError(error: unknown): Error {
+    if (error instanceof BrowserAuthError && error.errorCode === BrowserAuthErrorCodes.userCancelled) {
+      return this.createError('The user canceled the sign-in.', ErrorCode.UserCanceled);
+    }
+    return error instanceof Error ? error : new Error(String(error));
+  }
 
-    return { accessToken, idToken, scopes };
+  private createError(message: string, code: ErrorCode): Error {
+    return Object.assign(new Error(message), { code });
   }
 }

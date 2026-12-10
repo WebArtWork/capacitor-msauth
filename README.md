@@ -128,14 +128,24 @@ ext {
 ### login(...)
 
 ```typescript
-login(options: LoginOptions) => Promise<{ accessToken: string; idToken: string; scopes: string[]; }>
+login(options: LoginOptions) => Promise<LoginResult>
 ```
+
+Sign the user in and return an access token for the requested scopes.
+
+The plugin first tries to get a token silently for the signed-in account and falls back to the
+interactive sign-in when that is not possible.
+
+Rejects with `USER_CANCELED` when the user closes the sign-in screen and with `INVALID_OPTIONS`
+when the options are not valid.
 
 | Param         | Type                                                  |
 | ------------- | ----------------------------------------------------- |
 | **`options`** | <code><a href="#loginoptions">LoginOptions</a></code> |
 
-**Returns:** <code>Promise&lt;{ accessToken: string; idToken: string; scopes: string[]; }&gt;</code>
+**Returns:** <code>Promise&lt;<a href="#loginresult">LoginResult</a>&gt;</code>
+
+**Since:** 9.0.0
 
 --------------------
 
@@ -146,9 +156,15 @@ login(options: LoginOptions) => Promise<{ accessToken: string; idToken: string; 
 logout(options: LogoutOptions) => Promise<void>
 ```
 
+Sign the current account out.
+
+Rejects with `NO_ACCOUNT` when no account is signed in.
+
 | Param         | Type                                                |
 | ------------- | --------------------------------------------------- |
 | **`options`** | <code><a href="#baseoptions">BaseOptions</a></code> |
+
+**Since:** 9.0.0
 
 --------------------
 
@@ -159,9 +175,16 @@ logout(options: LogoutOptions) => Promise<void>
 logoutAll(options: LogoutOptions) => Promise<void>
 ```
 
+Sign every cached account out.
+
+Resolves when no account is signed in. On Android the plugin works in single-account mode, so this
+is the same as `logout(...)`, except that it also resolves when no account is signed in.
+
 | Param         | Type                                                |
 | ------------- | --------------------------------------------------- |
 | **`options`** | <code><a href="#baseoptions">BaseOptions</a></code> |
+
+**Since:** 9.0.0
 
 --------------------
 
@@ -169,33 +192,63 @@ logoutAll(options: LogoutOptions) => Promise<void>
 ### Interfaces
 
 
+#### LoginResult
+
+| Prop              | Type                                        | Description                                                          | Since |
+| ----------------- | ------------------------------------------- | -------------------------------------------------------------------- | ----- |
+| **`accessToken`** | <code>string</code>                         | The access token for the requested scopes.                           | 9.0.0 |
+| **`idToken`**     | <code>string</code>                         | The ID token of the signed-in account.                               | 9.0.0 |
+| **`scopes`**      | <code>string[]</code>                       | The scopes the access token was granted for.                         | 9.0.0 |
+| **`expiresOn`**   | <code>number</code>                         | When the access token expires, in milliseconds since the Unix epoch. | 9.0.0 |
+| **`account`**     | <code><a href="#account">Account</a></code> | The signed-in account.                                               | 9.0.0 |
+
+
+#### Account
+
+| Prop           | Type                | Description                                            | Since |
+| -------------- | ------------------- | ------------------------------------------------------ | ----- |
+| **`username`** | <code>string</code> | The username of the account, usually an email address. | 9.0.0 |
+| **`tenantId`** | <code>string</code> | The ID of the tenant the account signed in to.         | 9.0.0 |
+
+
 #### LoginOptions
 
-| Prop         | Type                                                                        | Description                                                                                                               |
-| ------------ | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-| **`scopes`** | <code>string[]</code>                                                       | MSAL always sends the scopes 'openid profile offline_access'. Do not include any of these scopes in the scopes parameter. |
-| **`prompt`** | <code>'login' \| 'none' \| 'consent' \| 'create' \| 'select_account'</code> |                                                                                                                           |
+| Prop         | Type                                      | Description                                                                                                 | Default                       | Since |
+| ------------ | ----------------------------------------- | ----------------------------------------------------------------------------------------------------------- | ----------------------------- | ----- |
+| **`scopes`** | <code>string[]</code>                     | The scopes to request. MSAL always adds `openid`, `profile` and `offline_access`. Do not include them here. |                               | 9.0.0 |
+| **`prompt`** | <code><a href="#prompt">Prompt</a></code> | What the sign-in screen asks the user for when the interactive sign-in is needed.                           | <code>'select_account'</code> | 9.0.0 |
 
 
 #### BaseOptions
 
-| Prop                              | Type                                  |
-| --------------------------------- | ------------------------------------- |
-| **`clientId`**                    | <code>string</code>                   |
-| **`tenant`**                      | <code>string</code>                   |
-| **`domainHint`**                  | <code>string</code>                   |
-| **`authorityType`**               | <code>'AAD' \| 'B2C' \| 'CIAM'</code> |
-| **`authorityUrl`**                | <code>string</code>                   |
-| **`knownAuthorities`**            | <code>string[]</code>                 |
-| **`keyHash`**                     | <code>string</code>                   |
-| **`brokerRedirectUriRegistered`** | <code>boolean</code>                  |
+| Prop                              | Type                                                    | Description                                                                                                                                                                                                                                    | Default                                                   | Since |
+| --------------------------------- | ------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------- | ----- |
+| **`clientId`**                    | <code>string</code>                                     | The application (client) ID of the app registration.                                                                                                                                                                                           |                                                           | 9.0.0 |
+| **`tenant`**                      | <code>string</code>                                     | The tenant to sign in to: a tenant ID, a domain, `common`, `organizations` or `consumers`. Used to build the authority URL when `authorityUrl` is not set.                                                                                     | <code>'common'</code>                                     | 9.0.0 |
+| **`domainHint`**                  | <code>string</code>                                     | A domain hint that skips the account picker for federated tenants.                                                                                                                                                                             |                                                           | 9.0.0 |
+| **`authorityType`**               | <code><a href="#authoritytype">AuthorityType</a></code> | The type of the authority. - `AAD`: Microsoft Entra ID (work, school and personal Microsoft accounts). - `B2C`: Azure AD B2C. - `CIAM`: Microsoft Entra External ID.                                                                           | <code>'AAD'</code>                                        | 9.0.0 |
+| **`authorityUrl`**                | <code>string</code>                                     | The full authority URL. Overrides `tenant`. Required for `B2C` (for example `https://contoso.b2clogin.com/contoso.onmicrosoft.com/B2C_1_signin`) and `CIAM` (for example `https://contoso.ciamlogin.com/contoso.onmicrosoft.com`).             |                                                           | 9.0.0 |
+| **`knownAuthorities`**            | <code>string[]</code>                                   | Hosts of the authorities the app trusts. Needed for `B2C` and `CIAM` authorities. Only available on Web and iOS. On iOS the plugin trusts the configured `B2C` or `CIAM` authority automatically.                                              |                                                           | 9.0.0 |
+| **`keyHash`**                     | <code>string</code>                                     | The signature hash of the app's signing key, as registered in the Android platform of the app registration. The redirect URI is `msauth://&lt;package name&gt;/&lt;url encoded key hash&gt;`. Only available on Android, where it is required. |                                                           | 9.0.0 |
+| **`brokerRedirectUriRegistered`** | <code>boolean</code>                                    | Set to `true` when the broker redirect URI is registered, so the plugin can sign in through the Microsoft Authenticator or Company Portal app. Only available on Android.                                                                      | <code>false</code>                                        | 9.0.0 |
+| **`redirectUri`**                 | <code>string</code>                                     | The redirect URI of the web app. It must be registered in the Single-page application platform of the app registration. Only available on Web.                                                                                                 | <code>The current page URL without query and hash.</code> | 9.0.0 |
 
 
 ### Type Aliases
 
 
+#### Prompt
+
+<code>'login' | 'none' | 'consent' | 'create' | 'select_account'</code>
+
+
 #### LogoutOptions
 
 <code><a href="#baseoptions">BaseOptions</a></code>
+
+
+#### AuthorityType
+
+<code>'AAD' | 'B2C' | 'CIAM'</code>
 
 </docgen-api>

@@ -92,7 +92,7 @@
     "@capacitor/core": ">=9.0.0"
   },
   "dependencies": {
-    "@azure/msal-browser": "^2.32.2"
+    "@azure/msal-browser": "4.30.0"
   },
   "swiftlint": "@ionic/swiftlint-config",
   "eslintConfig": {
