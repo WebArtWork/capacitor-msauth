@@ -109,3 +109,93 @@ ext {
   recognizebvMSALVersion = '5.3.0' // This version fixed the open telemetry issue described in issue #42.
 }
 ```
+
+## API
+
+<docgen-index>
+
+* [`login(...)`](#login)
+* [`logout(...)`](#logout)
+* [`logoutAll(...)`](#logoutall)
+* [Interfaces](#interfaces)
+* [Type Aliases](#type-aliases)
+
+</docgen-index>
+
+<docgen-api>
+<!--Update the source file JSDoc comments and rerun docgen to update the docs below-->
+
+### login(...)
+
+```typescript
+login(options: LoginOptions) => Promise<{ accessToken: string; idToken: string; scopes: string[]; }>
+```
+
+| Param         | Type                                                  |
+| ------------- | ----------------------------------------------------- |
+| **`options`** | <code><a href="#loginoptions">LoginOptions</a></code> |
+
+**Returns:** <code>Promise&lt;{ accessToken: string; idToken: string; scopes: string[]; }&gt;</code>
+
+--------------------
+
+
+### logout(...)
+
+```typescript
+logout(options: LogoutOptions) => Promise<void>
+```
+
+| Param         | Type                                                |
+| ------------- | --------------------------------------------------- |
+| **`options`** | <code><a href="#baseoptions">BaseOptions</a></code> |
+
+--------------------
+
+
+### logoutAll(...)
+
+```typescript
+logoutAll(options: LogoutOptions) => Promise<void>
+```
+
+| Param         | Type                                                |
+| ------------- | --------------------------------------------------- |
+| **`options`** | <code><a href="#baseoptions">BaseOptions</a></code> |
+
+--------------------
+
+
+### Interfaces
+
+
+#### LoginOptions
+
+| Prop         | Type                                                                        | Description                                                                                                               |
+| ------------ | --------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+| **`scopes`** | <code>string[]</code>                                                       | MSAL always sends the scopes 'openid profile offline_access'. Do not include any of these scopes in the scopes parameter. |
+| **`prompt`** | <code>'login' \| 'none' \| 'consent' \| 'create' \| 'select_account'</code> |                                                                                                                           |
+
+
+#### BaseOptions
+
+| Prop                              | Type                                  |
+| --------------------------------- | ------------------------------------- |
+| **`clientId`**                    | <code>string</code>                   |
+| **`tenant`**                      | <code>string</code>                   |
+| **`domainHint`**                  | <code>string</code>                   |
+| **`authorityType`**               | <code>'AAD' \| 'B2C' \| 'CIAM'</code> |
+| **`authorityUrl`**                | <code>string</code>                   |
+| **`knownAuthorities`**            | <code>string[]</code>                 |
+| **`keyHash`**                     | <code>string</code>                   |
+| **`brokerRedirectUriRegistered`** | <code>boolean</code>                  |
+
+
+### Type Aliases
+
+
+#### LogoutOptions
+
+<code><a href="#baseoptions">BaseOptions</a></code>
+
+</docgen-api>
