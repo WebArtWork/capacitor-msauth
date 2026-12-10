@@ -5,6 +5,11 @@ Capacitor plugin for Microsoft sign-in through MSAL on Android, iOS and the web.
 `../../AGENTS.md` (App ITKP) and `../../../AGENTS.md`. Our other Capacitor plugins live in the
 `capacitor-plugins` monorepo; this one stays a separate repository because it is a fork.
 
+Purpose: native MSAL for apps that keep calling Microsoft APIs (Graph or Entra-protected APIs) or serve
+company tenants (Conditional Access, Intune, broker single sign-on), and for B2C or External ID. Apps that
+only need a "Sign in with Microsoft" button on Firebase use Firebase's Microsoft provider instead. The
+README section "When to use it" is the public version of this; keep both in step.
+
 ## Branches
 
 - `master` is the default branch and where all work happens.
