@@ -27,10 +27,42 @@ Capacitor plugin for Microsoft sign-in through MSAL on Android, iOS and the web.
 - Keep the API the same on every platform. Error codes are listed in `ErrorCode` in `src/definitions.ts`,
   `ErrorCode.java` and the `ErrorCode` enum in the Swift file; change all three together.
 - MSAL iOS stays on 1.x while the plugin supports iOS 16: MSAL iOS 2.13 and later need iOS 17.
-- Every user-facing change gets a changeset (`npm run changeset`). Releases go through the Changesets
-  release pull request and npm trusted publishing; do not publish by hand unless the owner asks.
 - Breaking changes are described in `BREAKING.md`.
 - Conventional, plain commit messages, no AI attribution. Never use the em dash.
+
+## Pull requests and releases (agents open them)
+
+Follow `CONTRIBUTING.md`; this is the checklist for agents. The owner reviews and merges; agents never merge a
+pull request, never merge the release pull request and never publish by hand unless the owner asks.
+
+1. `git switch master && git pull`, then `git switch -c <type>/<short-name>` (`fix/`, `feat/`, `docs/`, `chore/`).
+2. Make the change with its tests. Run `npm run build`, `npm run lint` (Prettier and ESLint; SwiftLint runs on
+   macOS only) and `npm run verify:android`.
+3. Write the changeset by hand as `.changeset/<short-name>.md` (the interactive `npm run changeset` needs a
+   terminal):
+
+   ```md
+   ---
+   '@wawjs/capacitor-msauth': patch
+   ---
+
+   iOS: `logout(...)` resolves when the account was already removed.
+   ```
+
+   `patch` for fixes, `minor` for new options, methods or platform support, never `major` (majors follow
+   Capacitor). The text is the changelog entry for app developers: what changes for them and what they must do,
+   in one or two sentences, platform first when only one is affected. Changes that ship nothing (CI, docs)
+   need no changeset when they do not touch published files; otherwise add an empty one
+   (`npx changeset --empty`).
+4. Commit in conventional style (`fix(ios): ...`), plain message, no AI attribution, then push the branch.
+5. Open the pull request with `gh pr create --base master` and a body that follows
+   `.github/PULL_REQUEST_TEMPLATE.md`: what changes for apps, platforms, migration (or "None."), how it was
+   tested, the checklist. Repeat the changeset text in "What changes for apps".
+6. Watch CI. Fix failures on the branch. The Changeset job fails when published files changed without a
+   changeset.
+7. After the owner merges, the Release workflow opens or updates `chore(release): publish @wawjs/capacitor-msauth`.
+   Check that its version bump and `CHANGELOG.md` entry are right and tell the owner; merging it releases.
+8. A breaking change happens only with a Capacitor major and also updates `BREAKING.md`.
 
 ## Commands
 

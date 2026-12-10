@@ -145,7 +145,13 @@ await MsAuthPlugin.login({
 
 ## Changelog
 
-See [CHANGELOG.md](CHANGELOG.md).
+Every version lists its changes, each with a link to the pull request that made it, in
+[CHANGELOG.md](CHANGELOG.md) (also inside the npm package) and in the
+[GitHub Releases](https://github.com/WebArtWork/capacitor-msauth/releases).
+
+## Contributing
+
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the pull request and release flow.
 
 ## License
 

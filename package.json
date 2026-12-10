@@ -13,7 +13,8 @@
     "dist/",
     "ios/Plugin/",
     "WawjsCapacitorMsauth.podspec",
-    "Package.swift"
+    "Package.swift",
+    "CHANGELOG.md"
   ],
   "author": "Web Art Work (https://webart.work)",
   "contributors": [
