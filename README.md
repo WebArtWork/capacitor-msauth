@@ -1,114 +1,165 @@
-# Capacitor Plugin MS auth
-This plugin contains an implementation of MSAL for Capacitor. 
+# @wawjs/capacitor-msauth
+
+Capacitor plugin to sign in with Microsoft Entra ID, Azure AD B2C and Microsoft Entra External ID
+(CIAM) through the Microsoft Authentication Library (MSAL) on Android, iOS and the web.
+
+This is a fork of [`@recognizebv/capacitor-plugin-msauth`](https://github.com/recognizegroup/capacitor-plugin-msauth),
+maintained by [Web Art Work](https://webart.work). Moving from the original package takes a few renames:
+see [BREAKING.md](BREAKING.md).
+
+## Compatibility
+
+The major version of the plugin follows the major version of Capacitor.
+
+| Plugin | Capacitor | Android | iOS | MSAL |
+| --- | --- | --- | --- | --- |
+| 9.x | 9.x | API 26+ | 16.0+ | Android 8.x, iOS 1.x, `@azure/msal-browser` 4.x |
 
 ## Installation
-* `yarn add @recognizebv/capacitor-plugin-msauth`
-* `npx cap sync`
-* Create an app registration
-* In the app registration, go to Authentication, and then Add platform, and then iOS/macOS
-* You will be asked for a bundle identifier, which you can find in Xcode (under the General tab of your project)
-* Do the same for Android. When asked for the package name, use the name defined in `AndroidManifest.xml`.
-* In the Signature section, generate a hash for your key. You will need this key hash later.
-* (iOS) Add a new keychain group to your project's Signing & Capabilities. The keychain group should be `com.microsoft.adalcache`
-* (iOS) Configure URL-schemes by adding the following to your `Info.plist` file:
-```
-<key>CFBundleURLTypes</key>
-<array>
-    <dict>
-        <key>CFBundleURLSchemes</key>
-        <array>
-            <string>msauth.$(PRODUCT_BUNDLE_IDENTIFIER)</string>
-        </array>
-    </dict>
-</array>
-<key>LSApplicationQueriesSchemes</key>
-<array>
-    <string>msauthv2</string>
-    <string>msauthv3</string>
-</array>
-```
-* (iOS) Add `import RecognizebvCapacitorPluginMsauth` to the top of the AppDelegate file to ensure that the library is linked
-* (iOS) if your app's AppDelegate already implements a `application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey : Any] = [:]) -> Bool` function, you should add the following code inside this method:
-```swift
-if MsAuthPlugin.checkAppOpen(url: url, options: options) == true {
-    return true
-}
+
+```bash
+npm install @wawjs/capacitor-msauth
+npx cap sync
 ```
 
-* (Android) In the `AndroidManifest.xml` file, append the following code within the `<application>` section:
+## Setup
+
+### App registration
+
+1. Create an app registration in the [Microsoft Entra admin center](https://entra.microsoft.com).
+2. Under **Authentication**, add a platform for every platform your app runs on:
+   - **iOS / macOS**: the bundle identifier of the app (Xcode, General tab).
+   - **Android**: the package name from `AndroidManifest.xml` and the signature hash of your signing key.
+     Keep the hash: you pass it as `keyHash`.
+   - **Single-page application**: the redirect URI of the web app (see [Web](#web)).
+
+### Android
+
+Add the MSAL redirect activity to the `<application>` element of `android/app/src/main/AndroidManifest.xml`.
+Replace the package name and the URL encoded key hash:
+
 ```xml
 <activity
-        android:name="com.microsoft.identity.client.BrowserTabActivity"
-        android:exported="true">
+    android:name="com.microsoft.identity.client.BrowserTabActivity"
+    android:exported="true">
     <intent-filter>
         <action android:name="android.intent.action.VIEW" />
         <category android:name="android.intent.category.DEFAULT" />
         <category android:name="android.intent.category.BROWSABLE" />
-        <data android:scheme="msauth"
-              android:host="<package name>"
-              android:path="/<key hash, with prepending slash>" />
+        <data
+            android:scheme="msauth"
+            android:host="com.example.app"
+            android:path="/<key hash>" />
     </intent-filter>
 </activity>
 ```
 
-Note that there are two placeholders, one for you package name and one for the key hash.
+MSAL needs the Duo SDK feed. Add it to the repositories in `android/build.gradle`:
 
-* (Android) Add the following snippet to the `build.gradle` file in the `android/` folder
-```gradle
+```groovy
 allprojects {
     repositories {
+        google()
+        mavenCentral()
         maven {
-            url 'https://pkgs.dev.azure.com/MicrosoftDeviceSDK/DuoSDK-Public/_packaging/Duo-SDK-Feed/maven/v1'
+            url = 'https://pkgs.dev.azure.com/MicrosoftDeviceSDK/DuoSDK-Public/_packaging/Duo-SDK-Feed/maven/v1'
         }
     }
 }
 ```
 
-* (Android) Register the plugin in the main activity
+#### Variables
+
+Set these in the `ext` block of `android/variables.gradle` to override the defaults:
+
+- `msalVersion`: version of `com.microsoft.identity.client:msal` (default: `8.7.1`)
+
+### iOS
+
+1. Under **Signing & Capabilities**, add the **Keychain Sharing** capability with the keychain group
+   `com.microsoft.adalcache`.
+2. Add the URL scheme and the schemes of the Microsoft Authenticator app to `ios/App/App/Info.plist`:
+
+   ```xml
+   <key>CFBundleURLTypes</key>
+   <array>
+       <dict>
+           <key>CFBundleURLSchemes</key>
+           <array>
+               <string>msauth.$(PRODUCT_BUNDLE_IDENTIFIER)</string>
+           </array>
+       </dict>
+   </array>
+   <key>LSApplicationQueriesSchemes</key>
+   <array>
+       <string>msauthv2</string>
+       <string>msauthv3</string>
+   </array>
+   ```
+
+The plugin handles the redirect back from the browser or the Authenticator app itself, through the URL
+handling Capacitor already does in its `AppDelegate` and `SceneDelegate`. No AppDelegate code is needed.
+
+### Web
+
+The web implementation uses a popup. The redirect URI must be registered in the **Single-page
+application** platform and be served from the same origin as the app. It defaults to the current page
+URL; set `redirectUri` to a blank page (for example `/redirect.html`) so the popup does not load the
+whole app.
 
 ## Usage
-Usage of the plugin is fairly simple, as it has just two methods: `login` and `logout`.
 
-### Login
 ```typescript
-import {Plugins} from '@capacitor/core';
+import { ErrorCode, MsAuthPlugin } from '@wawjs/capacitor-msauth';
 
-const {MsAuthPlugin} = Plugins;
+const options = {
+  clientId: '00000000-0000-0000-0000-000000000000',
+  tenant: 'contoso.onmicrosoft.com',
+  keyHash: 'Xo8WBi6jzSxKDVR4drqm84yr9iU=', // Android only
+};
 
-const result = await MsAuthPlugin.login({
-    clientId: '<client id>',
-    tenant: '<tenant, defaults to common>',
-    domainHint: '<domainHint>',
-    scopes: ['<scopes, defaults to no scopes>'],
-    keyHash: '<Android only, the key hash as obtained above>',
-    authorityType: '<AAD/B2C/CIAM>',
-    authorityUrl: '<To sign the user into a specific CIAM tenant, configure with a specific authority. For example: https://xxx.ciamlogin.com/dddd5555-eeee-6666-ffff-00001111aaaa>',
-});
+const login = async () => {
+  try {
+    const result = await MsAuthPlugin.login({ ...options, scopes: ['User.Read'] });
+    return result.accessToken;
+  } catch (error) {
+    if ((error as { code?: string }).code === ErrorCode.UserCanceled) {
+      return undefined;
+    }
+    throw error;
+  }
+};
 
-const accessToken = result.accessToken;
+const logout = async () => {
+  await MsAuthPlugin.logout(options);
+};
 ```
 
-### Logout
+`login(...)` returns a cached token when it is still valid, refreshes it silently when it can, and only
+shows the sign-in screen when the user has to act.
+
+### Azure AD B2C and Microsoft Entra External ID
+
+Set `authorityType` and the full `authorityUrl`. On the web, also pass the host in `knownAuthorities`:
+
 ```typescript
-import {Plugins} from '@capacitor/core';
-
-const {MsAuthPlugin} = Plugins;
-
-await MsAuthPlugin.logout({
-    clientId: '<client id>',
-    tenant: '<tenant, defaults to common>',
-    domainHint: '<domainHint>',
-    keyHash: '<Android only, the key hash as obtained above>',
+await MsAuthPlugin.login({
+  clientId: '00000000-0000-0000-0000-000000000000',
+  authorityType: 'B2C',
+  authorityUrl: 'https://contoso.b2clogin.com/contoso.onmicrosoft.com/B2C_1_signin',
+  knownAuthorities: ['contoso.b2clogin.com'],
+  keyHash: 'Xo8WBi6jzSxKDVR4drqm84yr9iU=',
+  scopes: ['https://contoso.onmicrosoft.com/api/read'],
 });
 ```
-## MSAL Versions
-There are some scenarios where the default project may be generated in such a way which prevents a build from succeeding. To get around this, a variable has been exposed to allow users to configure the Microsoft Authentication library version. By setting the `recognizebvMSALVersion` variable in your root `build.gradle` you can override the default version used during dependency resolution. See this [issue](https://github.com/recognizegroup/capacitor-plugin-msauth/issues/42) for more details. Here's an example you can place in your root `build.gradle` file to override the MSAL version.
 
-```groovy
-ext {
-  recognizebvMSALVersion = '5.3.0' // This version fixed the open telemetry issue described in issue #42.
-}
-```
+## Changelog
+
+See [CHANGELOG.md](CHANGELOG.md).
+
+## License
+
+LGPL-3.0, see [LICENSE](LICENSE). The plugin was created by [Recognize](https://www.recognize.nl).
 
 ## API
 
