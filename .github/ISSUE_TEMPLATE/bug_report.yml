@@ -1,0 +1,36 @@
+name: Bug report
+description: Something in the plugin does not work as documented.
+labels: ['bug']
+body:
+  - type: input
+    id: plugin
+    attributes:
+      label: Plugin version
+      description: The package and version, for example `@wawjs/capacitor-msauth@9.0.0`.
+    validations:
+      required: true
+  - type: dropdown
+    id: platforms
+    attributes:
+      label: Platforms
+      multiple: true
+      options:
+        - Android
+        - iOS
+        - Web
+    validations:
+      required: true
+  - type: input
+    id: capacitor
+    attributes:
+      label: Capacitor version
+      description: Output of `npx cap doctor`, or the `@capacitor/core` version.
+    validations:
+      required: true
+  - type: textarea
+    id: description
+    attributes:
+      label: What happens
+      description: What you did, what you expected and what happened instead. Add logs and a minimal reproduction if you can.
+    validations:
+      required: true
