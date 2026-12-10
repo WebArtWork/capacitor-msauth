@@ -33,6 +33,7 @@ class PluginTests: XCTestCase {
         for (name, method) in methods {
             let outcome = invoke(method, options: [:])
             XCTAssertEqual(outcome.rejected.map(\.message), ["Invalid client ID specified."], name)
+            XCTAssertEqual(outcome.rejected.map(\.code), ["INVALID_OPTIONS"], name)
             XCTAssertTrue(outcome.resolved.isEmpty, name)
         }
     }
@@ -40,7 +41,8 @@ class PluginTests: XCTestCase {
     func testInvalidAuthorityTypeRejectsOnce() {
         for (name, method) in methods {
             let outcome = invoke(method, options: ["clientId": "00000000-0000-0000-0000-000000000000", "authorityType": "OIDC"])
-            XCTAssertEqual(outcome.rejected.map(\.message), ["authorityType must be one of 'AAD' or 'B2C' or 'CIAM'"], name)
+            XCTAssertEqual(outcome.rejected.map(\.message), ["Invalid authorityType specified. Only AAD, B2C and CIAM are supported."], name)
+            XCTAssertEqual(outcome.rejected.map(\.code), ["INVALID_OPTIONS"], name)
             XCTAssertTrue(outcome.resolved.isEmpty, name)
         }
     }
@@ -50,6 +52,16 @@ class PluginTests: XCTestCase {
         XCTAssertEqual(AuthorityType(rawValue: "b2c"), .b2c)
         XCTAssertEqual(AuthorityType(rawValue: "ciam"), .ciam)
         XCTAssertNil(AuthorityType(rawValue: "AAD"))
+    }
+
+    func testPromptTypes() {
+        let plugin = MsAuthPlugin()
+        XCTAssertEqual(plugin.getPromptType(nil), .selectAccount)
+        XCTAssertEqual(plugin.getPromptType("login"), .login)
+        XCTAssertEqual(plugin.getPromptType("CONSENT"), .consent)
+        XCTAssertEqual(plugin.getPromptType("none"), .promptIfNecessary)
+        XCTAssertEqual(plugin.getPromptType("create"), .create)
+        XCTAssertEqual(plugin.getPromptType("unknown"), .selectAccount)
     }
 
     func testCheckAppOpenIgnoresNonMsalUrls() {

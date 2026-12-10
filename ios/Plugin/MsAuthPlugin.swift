@@ -2,10 +2,13 @@ import Foundation
 import Capacitor
 import MSAL
 
-/**
- * Please read the Capacitor iOS Plugin Development Guide
- * here: https://capacitorjs.com/docs/plugins/ios
- */
+/// The `code` of a rejected call. Keep in sync with `ErrorCode` in `src/definitions.ts`.
+enum ErrorCode: String {
+    case userCanceled = "USER_CANCELED"
+    case noAccount = "NO_ACCOUNT"
+    case invalidOptions = "INVALID_OPTIONS"
+}
+
 @objc(MsAuthPlugin)
 public class MsAuthPlugin: CAPPlugin, CAPBridgedPlugin {
     public let identifier = "MsAuthPlugin"
@@ -16,52 +19,54 @@ public class MsAuthPlugin: CAPPlugin, CAPBridgedPlugin {
         CAPPluginMethod(name: "logoutAll", returnType: CAPPluginReturnPromise)
     ]
 
+    override public func load() {
+        // Capacitor posts every URL the app is opened with, from both the app delegate and the scene
+        // delegate, so the app does not need to forward MSAL redirects itself.
+        NotificationCenter.default.addObserver(
+            self, selector: #selector(handleOpenUrl(_:)), name: .capacitorOpenURL, object: nil
+        )
+    }
+
+    deinit {
+        NotificationCenter.default.removeObserver(self)
+    }
+
+    @objc private func handleOpenUrl(_ notification: Notification) {
+        guard let object = notification.object as? [String: Any], let url = object["url"] as? URL else {
+            return
+        }
+        let options = object["options"] as? [UIApplication.OpenURLOptionsKey: Any] ?? [:]
+        _ = MsAuthPlugin.checkAppOpen(url: url, options: options)
+    }
+
     @objc func login(_ call: CAPPluginCall) {
         // createContextFromPluginCall already rejects the call on failure
         guard let context = createContextFromPluginCall(call) else {
             return
         }
 
-        let scopes = call.getArray("scopes", String.self) ?? []
+        let request = TokenRequest(
+            scopes: call.getArray("scopes", String.self) ?? [],
+            promptType: getPromptType(call.getString("prompt")),
+            domainHint: call.getString("domainHint")
+        )
 
-        var promptType: MSALPromptType = .selectAccount
-        if let prompt = call.getString("prompt")?.lowercased() {
-            switch prompt {
-            case "select_account":
-                promptType = .selectAccount
-            case "login":
-                promptType = .login
-            case "consent":
-                promptType = .consent
-            case "none":
-                promptType = .promptIfNecessary
-            case "create":
-                promptType = .create
-            default:
-                print("Unrecognized prompt option: \(prompt)")
+        let completion: (Result<MSALResult, PluginError>) -> Void = { outcome in
+            switch outcome {
+            case .success(let result):
+                call.resolve(self.toLoginResult(result))
+            case .failure(let error):
+                call.reject(error.message, error.code?.rawValue, error.underlying)
             }
         }
 
-        let completion: (MSALResult?) -> Void = { msalResult in
-            guard let result = msalResult else {
-                call.reject("Unable to obtain access token")
-                return
-            }
-
-            call.resolve([
-                "accessToken": result.accessToken,
-                "idToken": result.idToken,
-                "scopes": result.scopes
-            ])
-        }
-
-        loadCurrentAccount(applicationContext: context) { (account) in
+        loadCurrentAccount(applicationContext: context) { account in
             guard let currentAccount = account else {
-                self.acquireTokenInteractively(applicationContext: context, scopes: scopes, promptType: promptType, completion: completion)
+                self.acquireTokenInteractively(applicationContext: context, request: request, account: nil, completion: completion)
                 return
             }
 
-            self.acquireTokenSilently(applicationContext: context, scopes: scopes, account: currentAccount, completion: completion)
+            self.acquireTokenSilently(applicationContext: context, request: request, account: currentAccount, completion: completion)
         }
     }
 
@@ -72,36 +77,29 @@ public class MsAuthPlugin: CAPPlugin, CAPBridgedPlugin {
         }
 
         guard let bridgeViewController = bridge?.viewController else {
-            call.reject("Unable to get Capacitor bridge.viewController")
+            call.reject("Unable to get the Capacitor view controller.")
             return
         }
 
-        loadCurrentAccount(applicationContext: context) { (account) in
+        loadCurrentAccount(applicationContext: context) { account in
             guard let currentAccount = account else {
-                call.reject("Nothing to sign-out from.")
+                call.reject("Nothing to sign out from.", ErrorCode.noAccount.rawValue)
                 return
             }
 
-            do {
-                let wvParameters = MSALWebviewParameters(authPresentationViewController: bridgeViewController)
-                let signoutParameters = MSALSignoutParameters(webviewParameters: wvParameters)
-                signoutParameters.signoutFromBrowser = false // set this to true if you also want to signout from browser or webview
+            let signoutParameters = self.createSignoutParameters(viewController: bridgeViewController)
+            context.signout(with: currentAccount, signoutParameters: signoutParameters, completionBlock: { _, error in
+                if let error = error {
+                    CAPLog.print("[MsAuthPlugin] Unable to sign out: \(error)")
+                    call.reject("Unable to sign out.", self.isUserCanceled(error) ? ErrorCode.userCanceled.rawValue : nil, error)
+                    return
+                }
 
-                context.signout(with: currentAccount, signoutParameters: signoutParameters, completionBlock: {(_, error) in
-                    if let error = error {
-                        print("Unable to logout: \(error)")
-
-                        call.reject("Unable to logout")
-
-                        return
-                    }
-
-                    call.resolve()
-                })
-            }
+                call.resolve()
+            })
         }
     }
-    
+
     @objc func logoutAll(_ call: CAPPluginCall) {
         // createContextFromPluginCall already rejects the call on failure
         guard let context = createContextFromPluginCall(call) else {
@@ -109,109 +107,105 @@ public class MsAuthPlugin: CAPPlugin, CAPBridgedPlugin {
         }
 
         guard let bridgeViewController = bridge?.viewController else {
-            call.reject("Unable to get Capacitor bridge.viewController")
+            call.reject("Unable to get the Capacitor view controller.")
             return
         }
 
+        let accounts: [MSALAccount]
         do {
-            let accounts = try context.allAccounts()
-            var completed = 0
-            var failed = false
-
-            if accounts.isEmpty {
-                call.resolve()
-                return
-            }
-
-            accounts.forEach {
-                let wvParameters = MSALWebviewParameters(authPresentationViewController: bridgeViewController)
-                let signoutParameters = MSALSignoutParameters(webviewParameters: wvParameters)
-                signoutParameters.signoutFromBrowser = false // set this to true if you also want to signout from browser or webview
-                
-                context.signout(with: $0, signoutParameters: signoutParameters, completionBlock: {(_, error) in
-                    completed += 1
-
-                    if let error = error {
-                        print("Unable to logout: \(error)")
-
-                        if !failed {
-                            failed = true
-                            call.reject("Unable to logout")
-                        }
-
-                        return
-                    }
-
-                    if completed == accounts.count && !failed {
-                        call.resolve()
-                    }
-                })
-            }
+            accounts = try context.allAccounts()
         } catch {
-            print("Unable to logout: \(error)")
-
-            call.reject("Unable to logout")
-
+            CAPLog.print("[MsAuthPlugin] Unable to read the cached accounts: \(error)")
+            call.reject("Unable to sign out.", nil, error)
             return
+        }
+
+        if accounts.isEmpty {
+            call.resolve()
+            return
+        }
+
+        var completed = 0
+        var failed = false
+
+        accounts.forEach {
+            let signoutParameters = createSignoutParameters(viewController: bridgeViewController)
+            context.signout(with: $0, signoutParameters: signoutParameters, completionBlock: { _, error in
+                completed += 1
+
+                if let error = error {
+                    CAPLog.print("[MsAuthPlugin] Unable to sign out: \(error)")
+
+                    if !failed {
+                        failed = true
+                        call.reject("Unable to sign out.", self.isUserCanceled(error) ? ErrorCode.userCanceled.rawValue : nil, error)
+                    }
+                    return
+                }
+
+                if completed == accounts.count && !failed {
+                    call.resolve()
+                }
+            })
         }
     }
+
+    /// Hands a URL the app was opened with to MSAL. Capacitor apps do not need to call this: the plugin
+    /// handles the redirect itself. It stays public for apps that open URLs without Capacitor.
+    public static func checkAppOpen(url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
+        MSALPublicClientApplication.handleMSALResponse(
+            url, sourceApplication: options[UIApplication.OpenURLOptionsKey.sourceApplication] as? String
+        )
+    }
+
+    // MARK: - Context
 
     private func createContextFromPluginCall(_ call: CAPPluginCall) -> MSALPublicClientApplication? {
-        guard let clientId = call.getString("clientId") else {
-            call.reject("Invalid client ID specified.")
+        guard let clientId = call.getString("clientId"), !clientId.isEmpty else {
+            call.reject("Invalid client ID specified.", ErrorCode.invalidOptions.rawValue)
             return nil
         }
-        let domainHint = call.getString("domainHint")
         let tenant = call.getString("tenant")
         let authorityURL = call.getString("authorityUrl")
-        let authorityType = call.getString("authorityType") ?? "AAD"
+        let authorityTypeString = call.getString("authorityType") ?? "AAD"
 
-        if authorityType != "AAD" && authorityType != "B2C" && authorityType != "CIAM" {
-            call.reject("authorityType must be one of 'AAD' or 'B2C' or 'CIAM'")
+        guard ["AAD", "B2C", "CIAM"].contains(authorityTypeString),
+              let authorityType = AuthorityType(rawValue: authorityTypeString.lowercased()) else {
+            call.reject("Invalid authorityType specified. Only AAD, B2C and CIAM are supported.", ErrorCode.invalidOptions.rawValue)
             return nil
         }
 
-        guard let enumAuthorityType = AuthorityType(rawValue: authorityType.lowercased()),
-              let context = createContext(
-                clientId: clientId, domainHint: domainHint, tenant: tenant, authorityType: enumAuthorityType, customAuthorityURL: authorityURL
-              ) else {
-            call.reject("Unable to create context, check logs")
-            return nil
-        }
-
-        return context
-    }
-
-    private func createContext(clientId: String, domainHint: String?, tenant: String?, authorityType: AuthorityType, customAuthorityURL: String?) -> MSALPublicClientApplication? {
-        guard let authorityURL = URL(string: customAuthorityURL ?? "https://login.microsoftonline.com/\(tenant ?? "common")") else {
-            print("Invalid authorityUrl or tenant specified")
+        guard let url = URL(string: authorityURL ?? "https://login.microsoftonline.com/\(tenant ?? "common")") else {
+            call.reject("Invalid authorityUrl or tenant specified.", ErrorCode.invalidOptions.rawValue)
             return nil
         }
 
         do {
-            let authority: MSALAuthority
-            switch authorityType {
-            case .aad:
-                authority = try MSALAADAuthority(url: authorityURL)
-            case .b2c:
-                authority = try MSALB2CAuthority(url: authorityURL)
-            case .ciam:
-                authority = try MSALCIAMAuthority(url: authorityURL)
-            }
-
-            if domainHint != nil {
-                print("Warning: domain hint is currently not supported on iOS.")
-            }
-
-            let msalConfiguration = MSALPublicClientApplicationConfig(clientId: clientId, redirectUri: nil, authority: authority)
-            msalConfiguration.knownAuthorities = [authority]
-            return try MSALPublicClientApplication(configuration: msalConfiguration)
+            return try createContext(clientId: clientId, authorityType: authorityType, authorityURL: url)
         } catch {
-            print(error)
-
+            CAPLog.print("[MsAuthPlugin] Unable to create the MSAL context: \(error)")
+            call.reject("Unable to create the MSAL context.", ErrorCode.invalidOptions.rawValue, error)
             return nil
         }
     }
+
+    private func createContext(clientId: String, authorityType: AuthorityType, authorityURL: URL) throws -> MSALPublicClientApplication {
+        let authority: MSALAuthority
+        switch authorityType {
+        case .aad:
+            authority = try MSALAADAuthority(url: authorityURL)
+        case .b2c:
+            authority = try MSALB2CAuthority(url: authorityURL)
+        case .ciam:
+            authority = try MSALCIAMAuthority(url: authorityURL)
+        }
+
+        let msalConfiguration = MSALPublicClientApplicationConfig(clientId: clientId, redirectUri: nil, authority: authority)
+        msalConfiguration.knownAuthorities = [authority]
+        return try MSALPublicClientApplication(configuration: msalConfiguration)
+    }
+
+    // MARK: - Accounts
 
     typealias AccountCompletion = (MSALAccount?) -> Void
 
@@ -219,125 +213,177 @@ public class MsAuthPlugin: CAPPlugin, CAPBridgedPlugin {
         let msalParameters = MSALParameters()
         msalParameters.completionBlockQueue = DispatchQueue.main
 
-        // Check through multiple accounts in the cache if present
         do {
-            let accounts = try applicationContext.allAccounts() // Get all cached accounts
+            let accounts = try applicationContext.allAccounts()
             if accounts.count > 1 {
-                let authorityUrl = applicationContext.configuration.authority.url
-                for account in accounts {
-                    if let tenants = account.tenantProfiles {
-                        for tenant in tenants {
-                            if let tenantId = tenant.tenantId {
-                                // Find first account where authority url matches tenant id
-                                if authorityUrl.absoluteString.contains(tenantId) { 
-                                    completion(account)
-                                    return
-                                }
-                            }
+                let authorityUrl = applicationContext.configuration.authority.url.absoluteString
+                // Prefer the account whose tenant matches the authority; fall back to the first one for
+                // multi-tenant app registrations.
+                let match = accounts.first { account in
+                    account.tenantProfiles?.contains { profile in
+                        guard let tenantId = profile.tenantId else {
+                            return false
                         }
-                    }
+                        return authorityUrl.contains(tenantId)
+                    } ?? false
                 }
-                // If no match is found for the authority url (fallback for multi-tenant app registration)
-                completion(accounts[0]) // return the first available account
+                completion(match ?? accounts[0])
                 return
             }
         } catch {
-            print("Unable to access cached accounts list")
+            CAPLog.print("[MsAuthPlugin] Unable to read the cached accounts: \(error)")
         }
 
-
-        applicationContext.getCurrentAccount(with: msalParameters, completionBlock: { (currentAccount, _, error) in
+        applicationContext.getCurrentAccount(with: msalParameters, completionBlock: { currentAccount, _, error in
             if let error = error {
-                print("Unable to query current account: \(error)")
-
+                CAPLog.print("[MsAuthPlugin] Unable to read the current account: \(error)")
                 completion(nil)
-
                 return
             }
 
-            if let currentAccount = currentAccount {
-                completion(currentAccount)
-
-                return
-            }
-
-            completion(nil)
+            completion(currentAccount)
         })
-
     }
 
-    func acquireTokenInteractively(applicationContext: MSALPublicClientApplication, scopes: [String], promptType: MSALPromptType, completion: @escaping (MSALResult?) -> Void) {
-        guard let bridgeViewController = bridge?.viewController else {
-            print("Unable to get Capacitor bridge.viewController")
+    // MARK: - Tokens
 
-            completion(nil)
+    struct TokenRequest {
+        let scopes: [String]
+        let promptType: MSALPromptType
+        let domainHint: String?
+    }
+
+    struct PluginError: Error {
+        let message: String
+        let code: ErrorCode?
+        let underlying: Error?
+    }
+
+    func acquireTokenInteractively(
+        applicationContext: MSALPublicClientApplication,
+        request: TokenRequest,
+        account: MSALAccount?,
+        completion: @escaping (Result<MSALResult, PluginError>) -> Void
+    ) {
+        guard let bridgeViewController = bridge?.viewController else {
+            completion(.failure(PluginError(message: "Unable to get the Capacitor view controller.", code: nil, underlying: nil)))
             return
         }
 
-        let wvParameters = MSALWebviewParameters(authPresentationViewController: bridgeViewController)
-        let parameters = MSALInteractiveTokenParameters(scopes: scopes, webviewParameters: wvParameters)
+        let webviewParameters = MSALWebviewParameters(authPresentationViewController: bridgeViewController)
+        let parameters = MSALInteractiveTokenParameters(scopes: request.scopes, webviewParameters: webviewParameters)
+        parameters.promptType = request.promptType
+        parameters.loginHint = account?.username
+        if let domainHint = request.domainHint {
+            parameters.extraQueryParameters = ["domain_hint": domainHint]
+        }
 
-        parameters.promptType = promptType
-
-        applicationContext.acquireToken(with: parameters) { (result, error) in
+        applicationContext.acquireToken(with: parameters) { result, error in
             if let error = error {
-                print("Token could not be acquired: \(error)")
-
-                completion(nil)
+                CAPLog.print("[MsAuthPlugin] Unable to acquire a token interactively: \(error)")
+                if self.isUserCanceled(error) {
+                    completion(.failure(PluginError(message: "The user canceled the sign-in.", code: .userCanceled, underlying: error)))
+                } else {
+                    completion(.failure(PluginError(message: "Unable to sign in.", code: nil, underlying: error)))
+                }
                 return
             }
 
             guard let result = result else {
-                print("Empty result found.")
-
-                completion(nil)
+                completion(.failure(PluginError(message: "Unable to sign in.", code: nil, underlying: nil)))
                 return
             }
 
-            completion(result)
+            completion(.success(result))
         }
     }
 
-    func acquireTokenSilently(applicationContext: MSALPublicClientApplication, scopes: [String], account: MSALAccount, completion: @escaping (MSALResult?) -> Void) {
-        let parameters = MSALSilentTokenParameters(scopes: scopes, account: account)
+    func acquireTokenSilently(
+        applicationContext: MSALPublicClientApplication,
+        request: TokenRequest,
+        account: MSALAccount,
+        completion: @escaping (Result<MSALResult, PluginError>) -> Void
+    ) {
+        let parameters = MSALSilentTokenParameters(scopes: request.scopes, account: account)
 
-        applicationContext.acquireTokenSilent(with: parameters) { (result, error) in
-
+        applicationContext.acquireTokenSilent(with: parameters) { result, error in
             if let error = error {
                 let nsError = error as NSError
-
-                if nsError.domain == MSALErrorDomain {
-
-                    if nsError.code == MSALError.interactionRequired.rawValue {
-                        DispatchQueue.main.async {
-                            self.acquireTokenInteractively(applicationContext: applicationContext, scopes: scopes, promptType: .selectAccount, completion: completion)
-                        }
-                        return
+                if nsError.domain == MSALErrorDomain && nsError.code == MSALError.interactionRequired.rawValue {
+                    DispatchQueue.main.async {
+                        self.acquireTokenInteractively(
+                            applicationContext: applicationContext, request: request, account: account, completion: completion
+                        )
                     }
+                    return
                 }
 
-                print("Unable to acquire token silently: \(error)")
-
-                completion(nil)
-
+                CAPLog.print("[MsAuthPlugin] Unable to acquire a token silently: \(error)")
+                completion(.failure(PluginError(message: "Unable to sign in.", code: nil, underlying: error)))
                 return
             }
 
             guard let result = result else {
-                print("Empty result found.")
-
-                completion(nil)
+                completion(.failure(PluginError(message: "Unable to sign in.", code: nil, underlying: nil)))
                 return
             }
 
-            completion(result)
+            completion(.success(result))
         }
     }
 
-    public static func checkAppOpen(url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
-        MSALPublicClientApplication.handleMSALResponse(
-            url, sourceApplication: options[UIApplication.OpenURLOptionsKey.sourceApplication] as? String
-        )
+    // MARK: - Helpers
+
+    func getPromptType(_ prompt: String?) -> MSALPromptType {
+        switch prompt?.lowercased() {
+        case nil, "select_account":
+            return .selectAccount
+        case "login":
+            return .login
+        case "consent":
+            return .consent
+        case "none":
+            return .promptIfNecessary
+        case "create":
+            return .create
+        case let .some(value):
+            CAPLog.print("[MsAuthPlugin] Unknown prompt option: \(value)")
+            return .selectAccount
+        }
+    }
+
+    func toLoginResult(_ result: MSALResult) -> [String: Any] {
+        var account: [String: Any] = [:]
+        if let username = result.account.username {
+            account["username"] = username
+        }
+        if let tenantId = result.tenantProfile.tenantId {
+            account["tenantId"] = tenantId
+        }
+
+        var loginResult: [String: Any] = [
+            "accessToken": result.accessToken,
+            "idToken": result.idToken ?? "",
+            "scopes": result.scopes,
+            "account": account
+        ]
+        if let expiresOn = result.expiresOn {
+            loginResult["expiresOn"] = Int64(expiresOn.timeIntervalSince1970 * 1000)
+        }
+        return loginResult
+    }
+
+    private func createSignoutParameters(viewController: UIViewController) -> MSALSignoutParameters {
+        let webviewParameters = MSALWebviewParameters(authPresentationViewController: viewController)
+        let signoutParameters = MSALSignoutParameters(webviewParameters: webviewParameters)
+        // Only remove the account from the app; keep the browser session for other apps.
+        signoutParameters.signoutFromBrowser = false
+        return signoutParameters
+    }
+
+    private func isUserCanceled(_ error: Error) -> Bool {
+        let nsError = error as NSError
+        return nsError.domain == MSALErrorDomain && nsError.code == MSALError.userCanceled.rawValue
     }
 }
 
@@ -345,24 +391,4 @@ enum AuthorityType: String {
     case aad
     case b2c
     case ciam
-}
-
-extension UIApplicationDelegate {
-    func application(_ app: UIApplication, open url: URL, options: [UIApplication.OpenURLOptionsKey: Any] = [:]) -> Bool {
-        MsAuthPlugin.checkAppOpen(url: url, options: options)
-    }
-}
-
-@available(iOS 13.0, *)
-extension UISceneDelegate {
-    func scene(_ scene: UIScene, openURLContexts URLContexts: Set<UIOpenURLContext>) {
-        guard let urlContext = URLContexts.first else {
-            return
-        }
-
-        let url = urlContext.url
-        let sourceApp = urlContext.options.sourceApplication
-
-        MSALPublicClientApplication.handleMSALResponse(url, sourceApplication: sourceApp)
-    }
 }
