@@ -93,7 +93,7 @@
     "typescript": "5.9.3"
   },
   "peerDependencies": {
-    "@capacitor/core": ">=9.0.0"
+    "@capacitor/core": "^9.0.0"
   },
   "dependencies": {
     "@azure/msal-browser": "4.30.0"
