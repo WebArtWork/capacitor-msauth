@@ -1,5 +1,13 @@
 # @wawjs/capacitor-msauth
 
+## 9.0.1
+
+### Patch Changes
+
+- [#1](https://github.com/WebArtWork/capacitor-msauth/pull/1) [`318e672`](https://github.com/WebArtWork/capacitor-msauth/commit/318e672d24c577dd84ae6615272ffec4828cdf29) Thanks [@CrackerakiUA](https://github.com/CrackerakiUA)! - The `@capacitor/core` peer is now `^9.0.0` instead of `>=9.0.0`, so npm warns when an app uses a Capacitor major the plugin does not support.
+
+- [#3](https://github.com/WebArtWork/capacitor-msauth/pull/3) [`37ad78a`](https://github.com/WebArtWork/capacitor-msauth/commit/37ad78a18c331145567354d0c7563d22fe9389a3) Thanks [@CrackerakiUA](https://github.com/CrackerakiUA)! - Adds `AI.md` to the package: notes for coding agents that work in an app using this plugin (what it wraps, the JS API, usage rules and traps).
+
 ## 9.0.0
 
 ### Major Changes
