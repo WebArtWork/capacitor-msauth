@@ -1,5 +1,11 @@
 # @wawjs/capacitor-msauth
 
+## 9.0.2
+
+### Patch Changes
+
+- [#4](https://github.com/WebArtWork/capacitor-msauth/pull/4) [`e489132`](https://github.com/WebArtWork/capacitor-msauth/commit/e4891325e6478b92c6e80f0129d5b5720334fc77) Thanks [@CrackerakiUA](https://github.com/CrackerakiUA)! - The package homepage on npm now opens the Microsoft sign-in page of the demo app, capacitor-app.webart.work.
+
 ## 9.0.1
 
 ### Patch Changes
