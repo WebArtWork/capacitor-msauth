@@ -38,8 +38,9 @@ The README section "What it is for" is the public version of this; keep both in 
 
 ## Pull requests and releases (agents open them)
 
-Follow `CONTRIBUTING.md`; this is the checklist for agents. The owner reviews and merges; agents never merge a
-pull request, never merge the release pull request and never publish by hand unless the owner asks.
+Follow `CONTRIBUTING.md`; this is the checklist for agents. Codex reviews every pull request, a developer approves
+and merges; agents never merge a pull request, never merge the release pull request and never publish by hand
+unless the owner asks.
 
 1. `git switch master && git pull`, then `git switch -c <type>/<short-name>` (`fix/`, `feat/`, `docs/`, `chore/`).
 2. Make the change with its tests. Run `npm run build`, `npm run lint` (Prettier and ESLint; SwiftLint runs on
@@ -65,10 +66,14 @@ pull request, never merge the release pull request and never publish by hand unl
    `.github/PULL_REQUEST_TEMPLATE.md`: what changes for apps, platforms, migration (or "None."), how it was
    tested, the checklist. Repeat the changeset text in "What changes for apps".
 6. Watch CI. Fix failures on the branch. The Changeset job fails when published files changed without a
-   changeset.
-7. After the owner merges, the Release workflow opens or updates `chore(release): publish @wawjs/capacitor-msauth`.
+   changeset; the Preview release job also runs `scripts/release-dry-run.mjs`, npm's publish checks on what the
+   release would publish.
+7. Codex reviews the pull request when it is opened for review (comment `@codex review` if no review starts;
+   drafts get none). Decide each finding: fix it on the branch, or reply on the comment with a one-line reason
+   to skip it. Then tell the owner what was fixed and what was skipped.
+8. After a developer merges, the Release workflow opens or updates `chore(release): publish @wawjs/capacitor-msauth`.
    Check that its version bump and `CHANGELOG.md` entry are right and tell the owner; merging it releases.
-8. A breaking change happens only with a Capacitor major and also updates `BREAKING.md`.
+9. A breaking change happens only with a Capacitor major and also updates `BREAKING.md`.
 
 ## Commands
 

@@ -15,8 +15,10 @@ made it.
 4. **Open the pull request** and fill in the template: what changes for apps, platforms, migration, testing.
    The title is a conventional commit (`fix(ios): resolve logout when the account was removed`).
 5. **CI** builds Android, iOS and web, runs the unit tests and lint, checks that a changeset is there and shows
-   it in the run summary. A preview package from pkg.pr.new lets an app try the change before the release.
-6. **Review and merge** (squash). The changeset now waits on `master`.
+   it in the run summary. A preview package from pkg.pr.new lets an app try the change before the release, and
+   a release dry run runs npm's publish checks on what the release would publish.
+6. **Review and merge** (squash). Codex reviews every pull request; a developer approves and merges. The
+   changeset now waits on `master`.
 7. **Release pull request.** The Release workflow opens or updates `chore(release): publish
    @wawjs/capacitor-msauth`. It bumps the version and writes `CHANGELOG.md` from every waiting changeset, each
    entry with its pull request link and author. Several merged pull requests go into one release.

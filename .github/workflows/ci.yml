@@ -159,3 +159,9 @@ jobs:
         run: npm run verify:web
       - name: Publish a preview package (pkg.pr.new)
         run: npm run release:preview
+      # Applies the pending changesets on this throwaway checkout, then runs npm's publish checks on what the
+      # release would publish. Nothing is committed or published.
+      - name: Check what the release would publish
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: npm run changeset:version && npm run build && node scripts/release-dry-run.mjs
